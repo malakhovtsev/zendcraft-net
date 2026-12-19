@@ -93,47 +93,6 @@ resource "aws_iam_role_policy" "github_deploy" {
   policy = data.aws_iam_policy_document.github_deploy.json
 }
 
-resource "aws_s3_bucket" "deploy_artifacts" {
-  bucket = "zendcraft-deploy-artifacts-${data.aws_caller_identity.current.account_id}"
-}
-
-resource "aws_s3_bucket_public_access_block" "deploy_artifacts" {
-  bucket                  = aws_s3_bucket.deploy_artifacts.id
-  block_public_acls       = true
-  block_public_policy     = true
-  ignore_public_acls      = true
-  restrict_public_buckets = true
-}
-
-resource "aws_s3_bucket_lifecycle_configuration" "deploy_artifacts" {
-  bucket = aws_s3_bucket.deploy_artifacts.id
-
-  rule {
-    id     = "expire-old-builds"
-    status = "Enabled"
-
-    filter {}
-
-    expiration {
-      days = 30
-    }
-  }
-}
-
-# Lets the backend instance download the release bundles that CI uploads.
-data "aws_iam_policy_document" "backend_read_artifacts" {
-  statement {
-    actions   = ["s3:GetObject"]
-    resources = ["${aws_s3_bucket.deploy_artifacts.arn}/backend/*"]
-  }
-}
-
-resource "aws_iam_role_policy" "backend_read_artifacts" {
-  name   = "read-deploy-artifacts"
-  role   = aws_iam_role.backend.id
-  policy = data.aws_iam_policy_document.backend_read_artifacts.json
-}
-
 output "github_deploy_role_arn" {
   value = aws_iam_role.github_deploy.arn
 }

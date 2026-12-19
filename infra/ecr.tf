@@ -25,25 +25,3 @@ resource "aws_ecr_lifecycle_policy" "api" {
     }]
   })
 }
-
-# Lets the backend instance pull the images that CI pushes.
-data "aws_iam_policy_document" "backend_pull_images" {
-  statement {
-    actions   = ["ecr:GetAuthorizationToken"]
-    resources = ["*"]
-  }
-
-  statement {
-    actions = [
-      "ecr:BatchGetImage",
-      "ecr:GetDownloadUrlForLayer",
-    ]
-    resources = [aws_ecr_repository.api.arn]
-  }
-}
-
-resource "aws_iam_role_policy" "backend_pull_images" {
-  name   = "pull-api-images"
-  role   = aws_iam_role.backend.id
-  policy = data.aws_iam_policy_document.backend_pull_images.json
-}
