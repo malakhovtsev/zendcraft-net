@@ -1,0 +1,6 @@
+[Unit]
+Description=Put the game server to sleep when nobody has played for a while
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/zendcraft idle-check

@@ -1,0 +1,46 @@
+[Unit]
+Description=Minecraft Java 1.5.2 server
+Requires=minecraft.socket
+After=minecraft.socket network-online.target
+Wants=network-online.target
+# Only ever run on the world restored from S3, never on a fresh one.
+ConditionPathExists=/var/lib/zendcraft/restored
+
+[Service]
+User=minecraft
+Group=minecraft
+WorkingDirectory=/srv/minecraft
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+ExecStart=/usr/bin/java -Xms1G -Xmx2G -jar minecraft_server.jar nogui
+# "stop" saves the world and exits; wait for that instead of killing it.
+ExecStop=+/bin/sh -c 'echo stop > /run/minecraft.stdin; while kill -0 $MAINPID 2>/dev/null; do sleep 1; done'
+TimeoutStopSec=120
+Restart=on-failure
+RestartSec=10
+
+# A 2013 server binary: give it nothing beyond its own folder.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/minecraft
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+InaccessiblePaths=/etc/zendcraft /var/lib/cloud
+
+[Install]
+WantedBy=multi-user.target

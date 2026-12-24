@@ -1,0 +1,10 @@
+# The server console: root can send commands, e.g.
+#   echo "whitelist add Name" > /run/minecraft.stdin
+[Unit]
+Description=Minecraft server console
+PartOf=minecraft.service
+
+[Socket]
+ListenFIFO=/run/minecraft.stdin
+SocketMode=0600
+RemoveOnStop=true

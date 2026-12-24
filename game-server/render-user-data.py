@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Print the cloud-init user data that turns a fresh Ubuntu server into the
+game server: Java 8, Minecraft as a locked-down service, firewall, the world
+restored from S3, DNS pointed at the new address, and the idle timer.
+
+Secrets come from the environment and end up only in the user data, which on
+the server is readable by root alone.
+"""
+
+import base64
+import json
+import os
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).parent
+
+SETTINGS = {
+    # name in the server's /etc/zendcraft/env: environment variable here
+    "AWS_REGION": "BACKUP_REGION",
+    "AWS_ACCESS_KEY_ID": "BACKUP_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY": "BACKUP_SECRET_ACCESS_KEY",
+    "BACKUP_BUCKET": "BACKUP_BUCKET",
+    "BACKUP_PREFIX": "BACKUP_PREFIX",
+    "HCLOUD_TOKEN": "HCLOUD_TOKEN",
+    "DDNS_HOST": "DDNS_HOST",
+    "DDNS_DOMAIN": "DDNS_DOMAIN",
+    "DDNS_PASSWORD": "DDNS_PASSWORD",
+    "IDLE_SECONDS": "IDLE_SECONDS",
+    "GAME_PORT": "GAME_PORT",
+}
+
+# Keeps Minecraft (and anything that takes it over) away from the metadata
+# service, which serves this user data, secrets included. A separate table so
+# ufw's own rules are left alone.
+GUARD_NFT = """\
+table inet zendcraft_guard
+delete table inet zendcraft_guard
+table inet zendcraft_guard {
+  chain output {
+    type filter hook output priority 0; policy accept;
+    ip daddr 169.254.169.254 meta skuid "minecraft" reject
+  }
+}
+"""
+
+GUARD_UNIT = """\
+[Unit]
+Description=Block the minecraft user from the metadata service
+Before=minecraft.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/zendcraft/guard.nft
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+
+def file(path, content, mode="0644"):
+    return {
+        "path": path,
+        "permissions": mode,
+        "encoding": "b64",
+        "content": base64.b64encode(content.encode()).decode(),
+    }
+
+
+def main():
+    missing = [var for var in SETTINGS.values() if not os.environ.get(var)]
+    if missing:
+        sys.exit(f"missing environment variables: {', '.join(missing)}")
+    env_file = "".join(f"{name}={os.environ[var]}\n" for name, var in SETTINGS.items())
+
+    units = sorted((HERE / "systemd").iterdir())
+    write_files = [
+        file("/etc/zendcraft/env", env_file, "0600"),
+        file("/etc/zendcraft/guard.nft", GUARD_NFT, "0600"),
+        file("/etc/systemd/system/zendcraft-guard.service", GUARD_UNIT),
+        file("/usr/local/bin/zendcraft", (HERE / "zendcraft.py").read_text(), "0700"),
+        *(file(f"/etc/systemd/system/{u.name}", u.read_text()) for u in units),
+    ]
+
+    port = os.environ["GAME_PORT"]
+    config = {
+        "package_update": True,
+        "packages": ["openjdk-8-jre-headless", "python3-boto3", "ufw", "nftables"],
+        "write_files": write_files,
+        "runcmd": [
+            "chmod 0700 /etc/zendcraft",
+            "useradd --system --home-dir /srv/minecraft --shell /usr/sbin/nologin minecraft",
+            "install -d -o minecraft -g minecraft -m 0750 /srv/minecraft",
+            "ufw default deny incoming",
+            "ufw allow OpenSSH",
+            f"ufw allow {port}/tcp",
+            "ufw --force enable",
+            "systemctl daemon-reload",
+            "systemctl enable --now zendcraft-guard.service",
+            "zendcraft restore",
+            "systemctl enable --now minecraft.socket minecraft.service zendcraft-idle.timer",
+            "zendcraft ddns",
+        ],
+    }
+    # JSON is valid YAML, and needs no YAML library.
+    print("#cloud-config")
+    print(json.dumps(config, indent=2))
+
+
+if __name__ == "__main__":
+    main()
