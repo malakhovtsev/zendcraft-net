@@ -1,0 +1,103 @@
+name: Wake Game Server
+
+# Builds the Java 1.5.2 server from scratch on Hetzner and restores its world
+# from S3. It puts itself back to sleep (backup, then delete) once nobody has
+# played for IDLE_SECONDS.
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: game-server
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-2
+  DEPLOY_ROLE_ARN: arn:aws:iam::476287788555:role/zendcraft-github-deploy
+  HCLOUD_VERSION: v1.72.1
+  SERVER_NAME: zendcraft-classic
+  SERVER_TYPE: cx23
+  SERVER_LOCATION: fsn1
+  SERVER_IMAGE: ubuntu-24.04
+  SSH_KEY: macbook
+  GAME_PORT: '21337'
+  IDLE_SECONDS: '7200'
+
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install hcloud
+        working-directory: ${{ runner.temp }}
+        run: |
+          base="https://github.com/hetznercloud/cli/releases/download/${HCLOUD_VERSION}"
+          curl -fsSLO "$base/hcloud-linux-amd64.tar.gz"
+          curl -fsSLO "$base/checksums.txt"
+          grep ' hcloud-linux-amd64.tar.gz$' checksums.txt | sha256sum -c -
+          tar -xzf hcloud-linux-amd64.tar.gz hcloud
+          sudo install hcloud /usr/local/bin/hcloud
+
+      - name: Check whether it's already awake
+        id: existing
+        run: |
+          if hcloud server describe "$SERVER_NAME" > /dev/null 2>&1; then
+            echo "Already awake at $(hcloud server ip "$SERVER_NAME")"
+            echo "awake=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        if: steps.existing.outputs.awake != 'true'
+        with:
+          role-to-assume: ${{ env.DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Create the server
+        if: steps.existing.outputs.awake != 'true'
+        env:
+          DDNS_PASSWORD: ${{ secrets.NAMECHEAP_DDNS_PASSWORD }}
+          BACKUP_REGION: ${{ env.AWS_REGION }}
+          BACKUP_BUCKET: zendcraft-world-backups-476287788555
+          BACKUP_PREFIX: java-1.5.2
+          DDNS_HOST: java
+          DDNS_DOMAIN: zendcraft.net
+        run: |
+          key=$(aws ssm get-parameter --name /zendcraft/game-server/backup-key \
+            --with-decryption --query Parameter.Value --output text)
+          BACKUP_ACCESS_KEY_ID=$(jq -r .access_key_id <<< "$key")
+          BACKUP_SECRET_ACCESS_KEY=$(jq -r .secret_access_key <<< "$key")
+          echo "::add-mask::$BACKUP_ACCESS_KEY_ID"
+          echo "::add-mask::$BACKUP_SECRET_ACCESS_KEY"
+          export BACKUP_ACCESS_KEY_ID BACKUP_SECRET_ACCESS_KEY
+
+          python3 game-server/render-user-data.py > "$RUNNER_TEMP/user-data"
+          hcloud server create \
+            --name "$SERVER_NAME" \
+            --type "$SERVER_TYPE" \
+            --location "$SERVER_LOCATION" \
+            --image "$SERVER_IMAGE" \
+            --ssh-key "$SSH_KEY" \
+            --label role=game-server \
+            --user-data-from-file "$RUNNER_TEMP/user-data"
+
+      - name: Wait for Minecraft
+        if: steps.existing.outputs.awake != 'true'
+        run: |
+          ip=$(hcloud server ip "$SERVER_NAME")
+          for _ in $(seq 1 60); do
+            if timeout 5 bash -c "exec 3<>/dev/tcp/$ip/$GAME_PORT" 2> /dev/null; then
+              echo "Minecraft is up at $ip (java.zendcraft.net)"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Minecraft didn't answer within 10 minutes. The server deletes itself after the idle timeout; check it with: ssh root@$ip journalctl -u cloud-final" >&2
+          exit 1

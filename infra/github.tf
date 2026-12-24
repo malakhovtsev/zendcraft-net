@@ -85,6 +85,12 @@ data "aws_iam_policy_document" "github_deploy" {
     actions   = ["lambda:UpdateFunctionCode", "lambda:GetFunction"]
     resources = [aws_lambda_function.api.arn]
   }
+
+  statement {
+    sid       = "ReadGameServerBackupKey"
+    actions   = ["ssm:GetParameter"]
+    resources = [aws_ssm_parameter.game_server_backup_key.arn]
+  }
 }
 
 resource "aws_iam_role_policy" "github_deploy" {

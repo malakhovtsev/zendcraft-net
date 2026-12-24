@@ -29,10 +29,13 @@ browser ─ HTTPS ─ CloudFront
 2. **API:** A Node.js/Express service that pings the 1.5.2 server with the pre-1.7 [server list ping](backend/src/minecraft/legacyPing.ts), implemented directly over TCP.
 3. **Edge:** CloudFront terminates TLS with an auto-renewing ACM certificate and forwards `/api/*` uncached to the backend.
 4. **Serverless backend:** The API image runs on AWS Lambda through [Lambda Web Adapter](https://github.com/awslabs/aws-lambda-web-adapter), so the same Express app and [Dockerfile](backend/Dockerfile) also run as a plain container. CloudFront reaches it through a Lambda function URL that only accepts requests signed by CloudFront (Origin Access Control), and it costs nothing while idle.
+5. **On-demand game server:** The 1.5.2 server only exists while people play. Between sessions there is no server at all, just its world in a versioned S3 bucket, so it costs close to nothing for most of the year.
+   * **Wake:** a [GitHub Actions workflow](.github/workflows/game-server-wake.yml) creates a fresh Hetzner server whose [cloud-init](game-server/render-user-data.py) installs Java 8, restores the world from S3, starts Minecraft as a locked-down systemd service under its own user, enables the firewall, and points `java.zendcraft.net` at the new address. Playable in about a minute.
+   * **Sleep:** a [timer on the server](game-server/zendcraft.py) pings it every 5 minutes; after 2 hours without players it stops Minecraft, uploads the world, reads the upload back to verify it, and only then deletes the server through the Hetzner API. If the backup fails, the server stays up.
 
 ## Infrastructure & Deployment
 
-* **Infrastructure as code:** All AWS resources are defined with Terraform in [`infra/`](infra/), with state in S3.
+* **Infrastructure as code:** All AWS resources are defined with Terraform in [`infra/`](infra/), with state in S3. The game server is defined by its cloud-init and systemd units in [`game-server/`](game-server/).
 * **CI/CD:** GitHub Actions deploy on every push to `main`, authenticating to AWS through OIDC with short-lived credentials (no stored access keys).
   * **Frontend:** build, sync to S3 (hashed assets cached for a year, pages revalidated), invalidate CloudFront.
   * **Backend:** build the API image once in CI and push it to Amazon ECR, tagged with the commit SHA, point the Lambda function at it, then check the live API through CloudFront.
@@ -45,7 +48,7 @@ browser ─ HTTPS ─ CloudFront
 * **API Backend:** [Node.js](https://nodejs.org/) 24 & [Express](https://expressjs.com/)
 * **Language:** [TypeScript](https://www.typescriptlang.org/)
 * **Containers:** [Docker](https://www.docker.com/)
-* **Cloud:** AWS (CloudFront, S3, Lambda, ECR, ACM, IAM)
+* **Cloud:** AWS (CloudFront, S3, Lambda, ECR, ACM, IAM, SSM), Hetzner Cloud (game server, cloud-init, systemd)
 * **Infrastructure:** [Terraform](https://www.terraform.io/)
 * **CI/CD:** GitHub Actions
 

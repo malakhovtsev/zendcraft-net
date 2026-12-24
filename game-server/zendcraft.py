@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""Lifecycle of a ZendCraft game server that only exists while it's played.
+
+  restore     fetch the latest world from S3 into the server folder (at boot)
+  backup      archive the server folder to S3 and read it back to verify it
+  ddns        point the play hostname at this server's public IPv4
+  idle-check  run by a timer; puts the server to sleep after IDLE_SECONDS
+              without players
+  sleep       stop Minecraft, back up, verify, then delete this server
+
+Settings come from /etc/zendcraft/env (root-only), written by cloud-init.
+"""
+
+import base64
+import hashlib
+import io
+import json
+import os
+import socket
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+ENV_FILE = Path("/etc/zendcraft/env")
+STATE = Path("/var/lib/zendcraft")
+RESTORED = STATE / "restored"  # present only if the world came from S3
+LAST_ACTIVE = STATE / "last-active"  # mtime = last time players were seen
+SERVER_DIR = Path("/srv/minecraft")
+METADATA = "http://169.254.169.254/hetzner/v1/metadata"
+
+
+def load_env():
+    for line in ENV_FILE.read_text().splitlines():
+        line = line.strip()
+        if line and not line.startswith("#"):
+            key, _, value = line.partition("=")
+            os.environ.setdefault(key, value)
+
+
+def env(name):
+    value = os.environ.get(name)
+    if not value:
+        sys.exit(f"{name} is not set in {ENV_FILE}")
+    return value
+
+
+def log(message):
+    print(message, flush=True)
+
+
+def s3():
+    import boto3  # only needed by restore/backup
+
+    return boto3.client("s3", region_name=env("AWS_REGION"))
+
+
+def backup_key():
+    return env("BACKUP_PREFIX").rstrip("/") + "/world.tar.gz"
+
+
+def sha256(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def check_archive(data):
+    """The archive must open and contain a world, or it's not a backup."""
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+        names = {m.name.lstrip("./") for m in tar.getmembers()}
+    if "world/level.dat" not in names:
+        raise RuntimeError("archive has no world/level.dat")
+
+
+# --- restore -----------------------------------------------------------------
+
+
+def restore():
+    if RESTORED.exists():
+        log("World already restored")
+        return
+
+    obj = s3().get_object(Bucket=env("BACKUP_BUCKET"), Key=backup_key())
+    data = obj["Body"].read()
+    expected = obj["Metadata"].get("sha256")
+    if expected != sha256(data):
+        raise RuntimeError("downloaded backup doesn't match its recorded checksum")
+    check_archive(data)
+
+    SERVER_DIR.mkdir(parents=True, exist_ok=True)
+    if any(SERVER_DIR.iterdir()):
+        raise RuntimeError(f"{SERVER_DIR} is not empty; refusing to restore over it")
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+        tar.extractall(SERVER_DIR, filter="data")
+    subprocess.run(["chown", "-R", "minecraft:minecraft", str(SERVER_DIR)], check=True)
+
+    STATE.mkdir(parents=True, exist_ok=True)
+    RESTORED.touch()
+    LAST_ACTIVE.touch()
+    log(f"Restored version {obj.get('VersionId')} ({len(data)} bytes)")
+
+
+# --- backup ------------------------------------------------------------------
+
+
+def backup():
+    if not RESTORED.exists():
+        # A server that never got its world must not overwrite the real one.
+        raise RuntimeError("world was never restored on this server; not backing up")
+
+    with tempfile.TemporaryFile() as tmp:
+        with tarfile.open(fileobj=tmp, mode="w:gz") as tar:
+            tar.add(SERVER_DIR, arcname=".")
+        tmp.seek(0)
+        data = tmp.read()
+
+    check_archive(data)
+    digest = sha256(data)
+    client = s3()
+    bucket, key = env("BACKUP_BUCKET"), backup_key()
+    put = client.put_object(
+        Bucket=bucket,
+        Key=key,
+        Body=data,
+        ChecksumSHA256=base64.b64encode(bytes.fromhex(digest)).decode(),
+        Metadata={"sha256": digest, "host": socket.gethostname()},
+    )
+
+    # Read back exactly the version just written.
+    stored = client.get_object(Bucket=bucket, Key=key, VersionId=put["VersionId"])["Body"].read()
+    if sha256(stored) != digest:
+        raise RuntimeError("backup read back from S3 doesn't match what was uploaded")
+    check_archive(stored)
+    log(f"Backed up and verified version {put['VersionId']} ({len(data)} bytes)")
+
+
+# --- dns ---------------------------------------------------------------------
+
+
+def metadata(path):
+    with urllib.request.urlopen(f"{METADATA}/{path}", timeout=5) as r:
+        return r.read().decode().strip()
+
+
+def ddns():
+    ip = metadata("public-ipv4")
+    query = urllib.parse.urlencode(
+        {
+            "host": env("DDNS_HOST"),
+            "domain": env("DDNS_DOMAIN"),
+            "password": env("DDNS_PASSWORD"),
+            "ip": ip,
+        }
+    )
+    url = f"https://dynamicdns.park-your-domain.com/update?{query}"
+    for attempt in range(5):
+        try:
+            with urllib.request.urlopen(url, timeout=15) as r:
+                body = r.read().decode()
+            if "<ErrCount>0</ErrCount>" in body:
+                log(f"{env('DDNS_HOST')}.{env('DDNS_DOMAIN')} -> {ip}")
+                return
+            raise RuntimeError("Namecheap refused the update")
+        except Exception as e:  # noqa: BLE001 - retried, then reported
+            log(f"DNS update failed ({e}); attempt {attempt + 1}/5")
+            time.sleep(10)
+    raise RuntimeError("could not update DNS")
+
+
+# --- idle / sleep ------------------------------------------------------------
+
+
+def player_count(port):
+    """Pre-1.7 server list ping; same protocol as the website's status check."""
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
+        sock.sendall(b"\xfe\x01")
+        data = b""
+        while chunk := sock.recv(1024):
+            data += chunk
+    if not data or data[0] != 0xFF:
+        raise RuntimeError("unexpected ping response")
+    fields = data[3:].decode("utf-16-be").split("\x00")
+    if fields[0] == "\xa71":  # 1.4+ format: §1, protocol, version, motd, players, max
+        return int(fields[4])
+    return int(fields[0].split("\xa7")[1])  # older: motd§players§max
+
+
+def idle_check():
+    if not LAST_ACTIVE.exists():
+        STATE.mkdir(parents=True, exist_ok=True)
+        LAST_ACTIVE.touch()
+
+    if not RESTORED.exists():
+        # Restore failed at boot. Nothing to save, but a server left running
+        # would bill forever, so it still deletes itself once the time is up.
+        log("No world on this server")
+        players = 0
+    else:
+        try:
+            players = player_count(int(os.environ.get("GAME_PORT", "21337")))
+        except Exception as e:  # noqa: BLE001 - a down server counts as empty
+            log(f"Ping failed: {e}")
+            players = 0
+    if players > 0:
+        LAST_ACTIVE.touch()
+
+    idle = time.time() - LAST_ACTIVE.stat().st_mtime
+    limit = int(env("IDLE_SECONDS"))
+    log(f"{players} online, idle {int(idle // 60)} of {limit // 60} min")
+    if idle >= limit:
+        sleep()
+
+
+def sleep():
+    log("Going to sleep")
+    subprocess.run(["systemctl", "stop", "zendcraft-idle.timer"], check=False)
+    subprocess.run(["systemctl", "stop", "minecraft.service"], check=True)
+    try:
+        if RESTORED.exists():
+            backup()
+    except Exception:
+        # Never delete a server whose world isn't safely in S3.
+        log("Backup failed; staying awake")
+        subprocess.run(["systemctl", "start", "minecraft.service", "zendcraft-idle.timer"])
+        raise
+
+    server_id = metadata("instance-id")
+    request = urllib.request.Request(
+        f"https://api.hetzner.cloud/v1/servers/{server_id}",
+        method="DELETE",
+        headers={"Authorization": f"Bearer {env('HCLOUD_TOKEN')}"},
+    )
+    with urllib.request.urlopen(request, timeout=30) as r:
+        action = json.load(r)["action"]
+    log(f"Deleting server {server_id} (action {action['id']})")
+
+
+COMMANDS = {
+    "restore": restore,
+    "backup": backup,
+    "ddns": ddns,
+    "idle-check": idle_check,
+    "sleep": sleep,
+}
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2 or sys.argv[1] not in COMMANDS:
+        sys.exit(f"usage: zendcraft {{{'|'.join(COMMANDS)}}}")
+    load_env()
+    COMMANDS[sys.argv[1]]()
