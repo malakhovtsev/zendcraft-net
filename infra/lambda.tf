@@ -13,6 +13,8 @@ variable "java_server_port" {
   default     = 25565
 }
 
+data "aws_region" "current" {}
+
 locals {
   api_function_name = "zendcraft-api"
 }

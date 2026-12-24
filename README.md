@@ -36,8 +36,7 @@ browser ─ HTTPS ─ CloudFront
 * **CI/CD:** GitHub Actions deploy on every push to `main`, authenticating to AWS through OIDC with short-lived credentials (no stored access keys).
   * **Frontend:** build, sync to S3 (hashed assets cached for a year, pages revalidated), invalidate CloudFront.
   * **Backend:** build the API image once in CI and push it to Amazon ECR, tagged with the commit SHA, point the Lambda function at it, then check the live API through CloudFront.
-* **Pull requests:** CI builds and type-checks both apps, builds the Docker image, and validates the Compose file and Terraform before merge.
-* **Server access:** AWS Systems Manager Session Manager only.
+* **Pull requests:** CI builds and type-checks both apps, builds the Docker image, and validates Terraform before merge.
 
 ---
 
@@ -45,11 +44,10 @@ browser ─ HTTPS ─ CloudFront
 * **Frontend:** [Next.js](https://nextjs.org/) (App Router, static export)
 * **API Backend:** [Node.js](https://nodejs.org/) 24 & [Express](https://expressjs.com/)
 * **Language:** [TypeScript](https://www.typescriptlang.org/)
-* **Containers:** [Docker](https://www.docker.com/) & Docker Compose
+* **Containers:** [Docker](https://www.docker.com/)
 * **Cloud:** AWS (CloudFront, S3, Lambda, ECR, ACM, IAM)
 * **Infrastructure:** [Terraform](https://www.terraform.io/)
 * **CI/CD:** GitHub Actions
-* **Server/Proxy:** [Nginx](https://nginx.org/)
 
 ## Local Development
 
@@ -63,10 +61,11 @@ cd backend && npm install && npm run dev
 cd frontend && npm install && npm run dev
 ```
 
-To run the API the way production does, behind nginx in containers:
+To run the API from the same image Lambda runs:
 
 ```bash
-docker compose up --build   # http://localhost/api/java-server-status
+docker build -t zendcraft-api backend
+docker run --rm -p 3000:3000 --env-file backend/.env zendcraft-api   # http://localhost:3000/api/java-server-status
 ```
 
 ## License
