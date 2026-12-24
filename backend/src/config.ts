@@ -8,3 +8,10 @@ export const javaServer = {
   host: process.env.JAVA_SERVER_HOST || 'localhost',
   port: parseInt(process.env.JAVA_SERVER_PORT || '25565'),
 };
+
+// The game server is created on demand and deleted when idle. With a read-only
+// Hetzner token the API can tell "sleeping" (no server) from "offline".
+export const gameServer = {
+  hetznerToken: process.env.HCLOUD_READ_TOKEN || '',
+  name: process.env.GAME_SERVER_NAME || 'zendcraft-classic',
+};

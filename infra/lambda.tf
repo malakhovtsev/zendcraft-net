@@ -15,6 +15,12 @@ variable "java_server_port" {
 
 data "aws_region" "current" {}
 
+variable "hcloud_read_token" {
+  description = "Read-only Hetzner Cloud token, so the API can tell a sleeping game server from a broken one"
+  type        = string
+  sensitive   = true
+}
+
 locals {
   api_function_name = "zendcraft-api"
 }
@@ -89,8 +95,10 @@ resource "aws_lambda_function" "api" {
 
   environment {
     variables = {
-      JAVA_SERVER_HOST = var.java_server_host
-      JAVA_SERVER_PORT = tostring(var.java_server_port)
+      JAVA_SERVER_HOST  = var.java_server_host
+      JAVA_SERVER_PORT  = tostring(var.java_server_port)
+      HCLOUD_READ_TOKEN = var.hcloud_read_token
+      GAME_SERVER_NAME  = "zendcraft-classic"
     }
   }
 
