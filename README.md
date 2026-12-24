@@ -32,6 +32,7 @@ browser ─ HTTPS ─ CloudFront
 5. **On-demand game server:** The 1.5.2 server only exists while people play. Between sessions there is no server at all, just its world in a versioned S3 bucket, so it costs close to nothing for most of the year.
    * **Wake:** a [GitHub Actions workflow](.github/workflows/game-server-wake.yml) creates a fresh Hetzner server whose [cloud-init](game-server/render-user-data.py) installs Java 8, restores the world from S3, starts Minecraft as a locked-down systemd service under its own user, enables the firewall, and points `java.zendcraft.net` at the new address. Playable in about a minute.
    * **Sleep:** a [timer on the server](game-server/zendcraft.py) pings it every 5 minutes; after 2 hours without players it stops Minecraft, uploads the world, reads the upload back to verify it, and only then deletes the server through the Hetzner API. If the backup fails, the server stays up.
+   * **Status:** the API asks Hetzner (read-only token) whether the server exists, so the site shows *Sleeping* or *Waking up…* instead of *Offline*; *Offline* then means something is actually wrong.
 
 ## Infrastructure & Deployment
 
