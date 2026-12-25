@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { gameServer, javaServer } from '../config';
 import { findServer } from '../gameServer/hetzner';
-import { pingLegacy } from '../minecraft/legacyPing';
+import { LegacyStatus, pingLegacy } from '../minecraft/legacyPing';
 
 // How long a freshly created server may take to answer before it counts as
 // offline rather than still waking up.
@@ -12,8 +12,16 @@ type State = 'online' | 'waking' | 'sleeping' | 'offline';
 const router = Router();
 
 router.get('/java-server-status', async (_req, res) => {
-  const reply = (state: State, playerCount = 0) =>
-    res.json({ server: 'java-1.5.2', state, online: state === 'online', playerCount });
+  const reply = (state: State, ping?: LegacyStatus) =>
+    res.json({
+      server: 'java-1.5.2',
+      state,
+      online: state === 'online',
+      playerCount: ping?.playersOnline ?? 0,
+      maxPlayers: ping?.playersMax ?? null,
+      // Minecraft colour codes (e.g. "§a") would show up as literal text.
+      motd: ping ? ping.motd.replace(/§./g, '') : null,
+    });
 
   let createdAt: Date | null = null;
   if (gameServer.hetznerToken) {
@@ -30,7 +38,7 @@ router.get('/java-server-status', async (_req, res) => {
 
   try {
     const status = await pingLegacy(javaServer.host, javaServer.port);
-    return reply('online', status.playersOnline);
+    return reply('online', status);
   } catch {
     const justCreated = createdAt !== null && Date.now() - createdAt.getTime() < WAKE_GRACE_MS;
     return reply(justCreated ? 'waking' : 'offline');

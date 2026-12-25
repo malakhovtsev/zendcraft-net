@@ -25,23 +25,3 @@
 .statusText.loading {
   color: darkorange;
 }
-
-.statusText.sleeping {
-  color: lightskyblue;
-}
-
-.statusText.waking {
-  color: gold;
-}
-
-.hint {
-  font-size: 14px;
-  opacity: 0.8;
-}
-
-/* The bed has a transparent background, so the square shadow images get
-   site-wide would outline empty space; shadow the drawing itself instead. */
-.lampIcon.shaped {
-  box-shadow: none;
-  filter: drop-shadow(1px 1px 0 #000);
-}
