@@ -1,12 +1,13 @@
+/* About the width of the page's text column, with margins on the sides. */
 .frame {
-  width: min(960px, 100%);
+  width: min(640px, 100%);
   margin: 0 auto;
-  border: 3px solid #000;
-  box-shadow: 3px 3px 0 #000;
+  border: 2px solid #000;
+  box-shadow: 2px 2px 0 #000;
 }
 
 .map {
-  height: min(75vh, 720px);
+  height: min(60vh, 560px);
   background: #1b1b1b;
 }
 
