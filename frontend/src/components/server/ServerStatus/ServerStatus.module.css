@@ -34,9 +34,49 @@
   color: gold;
 }
 
-.hint {
+.statusText.unavailable {
+  color: #aaa;
+}
+
+/* Status hints stay out of the way until hovered, focused or tapped. */
+.tooltipHost {
+  position: relative;
+  cursor: help;
+  outline: none;
+}
+
+.hasHint {
+  text-decoration: underline dotted;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 2px;
+}
+
+.tooltip {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  z-index: 10;
+  width: max-content;
+  max-width: min(280px, 80vw);
+  padding: 6px 10px;
+  transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.85);
+  border: 2px solid #000;
+  color: #ddd;
   font-size: 14px;
-  opacity: 0.8;
+  font-weight: normal;
+  line-height: 1.4;
+  text-align: center;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+
+.tooltipHost:hover .tooltip,
+.tooltipHost:focus .tooltip {
+  opacity: 1;
+  visibility: visible;
 }
 
 /* The bed has a transparent background, so the square shadow images get

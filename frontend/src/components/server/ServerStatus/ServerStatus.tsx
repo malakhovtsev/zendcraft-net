@@ -1,6 +1,10 @@
+'use client'
+
+import { useId } from 'react'
 import styles from './ServerStatus.module.css'
 
-export type ServerState = 'online' | 'waking' | 'sleeping' | 'offline'
+// 'unavailable' is the site's own: the status API couldn't be reached.
+export type ServerState = 'online' | 'waking' | 'sleeping' | 'offline' | 'unavailable'
 
 export interface ServerStatusData {
   online: boolean
@@ -18,6 +22,8 @@ interface ServerStatusProps {
 }
 
 const ServerStatus = ({ loading, status, showPlayers = true }: ServerStatusProps) => {
+  const tooltipId = useId()
+
   if (loading) {
     return (
       <p>
@@ -60,26 +66,34 @@ const ServerStatus = ({ loading, status, showPlayers = true }: ServerStatusProps
     lampIcon = '/images/status/bed.svg'
     lampAlt = 'Waking up'
     hint = 'Usually ready in a couple of minutes.'
+  } else if (state === 'unavailable') {
+    statusText = 'Unavailable'
+    statusClass = styles.unavailable
+    lampAlt = 'Status unavailable'
+    hint = "Couldn't check the server right now. Trying again..."
   }
 
   return (
     <p>
       Status:{' '}
-      <span className={styles.statusGroup}>
-        <span className={`${styles.statusText} ${statusClass}`}>{statusText}</span>
+      {/* The hint shows on hover, or on focus for keyboards and taps. */}
+      <span
+        className={`${styles.statusGroup} ${hint ? styles.tooltipHost : ''}`}
+        tabIndex={hint ? 0 : undefined}
+        aria-describedby={hint ? tooltipId : undefined}
+      >
+        <span className={`${styles.statusText} ${statusClass} ${hint ? styles.hasHint : ''}`}>{statusText}</span>
         <img
           className={`${styles.lampIcon} ${lampIcon.endsWith('.svg') ? styles.shaped : ''}`}
           src={lampIcon}
           alt={lampAlt}
         />
+        {hint && (
+          <span id={tooltipId} role="tooltip" className={styles.tooltip}>
+            {hint}
+          </span>
+        )}
       </span>
-
-      {hint && (
-        <>
-          <br />
-          <span className={styles.hint}>{hint}</span>
-        </>
-      )}
 
       {isOnline && !isPaused && showPlayers && (
         <>
