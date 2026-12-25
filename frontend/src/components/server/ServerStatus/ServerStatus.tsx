@@ -11,6 +11,8 @@ export interface ServerStatusData {
   online: boolean
   playerCount: number
   paused?: boolean
+  // Planned, not built yet.
+  comingSoon?: boolean
   // Shown on hover when paused.
   pausedReason?: string
   // On-demand servers report this; others only report online.
@@ -55,7 +57,12 @@ const ServerStatus = ({ loading, status, showPlayers = true, pingUrl, pingPlace,
   let lampAlt = 'Offline'
   let hint: string | null = null
 
-  if (isPaused) {
+  if (status?.comingSoon) {
+    // Not running on purpose, like Paused: orange, lamp off.
+    statusText = 'Coming in the future'
+    statusClass = styles.sleeping
+    lampAlt = 'Coming in the future'
+  } else if (isPaused) {
     // Stopped on purpose, like sleeping: orange, not the red of a fault.
     statusText = 'Paused'
     statusClass = styles.sleeping
