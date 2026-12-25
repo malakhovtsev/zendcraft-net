@@ -21,7 +21,7 @@ function testStatus(): ServerStatusData | null {
   return null;
 }
 
-export default function JavaOgPage() {
+export default function ClassicPage() {
   const [status, setStatus] = useState<ServerStatusData | null>(null);
   const [loading, setLoading] = useState(true);
   const [showReason, setShowReason] = useState(false);

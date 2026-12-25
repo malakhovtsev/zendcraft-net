@@ -3,7 +3,7 @@
 import YouTubeShorts from '@/components/media/YouTubeShorts/YouTubeShorts';
 import Flag from '@/components/server/Flag/Flag';
 
-export default function JavaPage() {
+export default function CreativePage() {
   return (
     <main style={{ padding: '2rem', textAlign: 'center' }}>
       <h2>Java Edition: Creative Mode</h2>

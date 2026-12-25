@@ -114,6 +114,7 @@ resource "aws_cloudfront_distribution" "site" {
 
 # Runs on every site request (not /api):
 # - www.zendcraft.net redirects to zendcraft.net, same path and query;
+# - the old page URLs (/java-og, /java) redirect to /classic and /creative;
 # - /classic redirects to /classic/, as the static export expects;
 # - /classic/ is served from classic/index.html, since the bucket is read
 #   through its REST API, which has no index documents.
@@ -140,12 +141,19 @@ resource "aws_cloudfront_function" "redirect_www_to_apex" {
       return query ? '?' + query : '';
     }
 
+    var MOVED = { 'java-og': '/classic/', 'java': '/creative/' };
+
     function handler(event) {
       var request = event.request;
       var uri = request.uri;
 
       if (request.headers.host.value === 'www.zendcraft.net') {
         return redirect('https://zendcraft.net' + uri + queryString(request.querystring));
+      }
+
+      var first = uri.split('/')[1];
+      if (MOVED[first] && (uri === '/' + first || uri.indexOf('/' + first + '/') === 0)) {
+        return redirect(MOVED[first] + queryString(request.querystring));
       }
 
       if (uri.endsWith('/')) {
