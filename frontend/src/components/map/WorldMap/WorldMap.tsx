@@ -13,18 +13,29 @@ interface MapMeta {
   explored: [number, number, number, number] // x0, z0, x1, z1 of the drawn land
   maxZoom: number // the zoom where 1 pixel = 1 block
   tileSize: number
-  players?: [number, number][] // where players last were; nobody named
   renderedAt?: string
 }
 
 interface WorldMapProps {
   tilesUrl: string // folder with {z}/{x}/{y}.png and map.json
+  // Where online players are right now ({updatedAt, players: [[x, z]]}, no
+  // names), published by the game server about every 45 s.
+  liveUrl?: string
+  // Only poll it while the server is online.
+  live?: boolean
 }
+
+const LIVE_EVERY_MS = 10_000
+const STALE_MS = 2 * 60_000 // older than this, the game server stopped updating it
 
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
 
-const WorldMap = ({ tilesUrl }: WorldMapProps) => {
+const WorldMap = ({ tilesUrl, liveUrl, live = false }: WorldMapProps) => {
   const container = useRef<HTMLDivElement>(null)
+  const heads = useRef<import('leaflet').LayerGroup | null>(null)
+  const project = useRef<((x: number, z: number) => import('leaflet').LatLng) | null>(null)
+  const headIcon = useRef<import('leaflet').Icon | null>(null)
+  const [ready, setReady] = useState(false)
   const [meta, setMeta] = useState<MapMeta | null>(null)
   const [error, setError] = useState(false)
   const [cursor, setCursor] = useState<[number, number] | null>(null)
@@ -85,12 +96,10 @@ const WorldMap = ({ tilesUrl }: WorldMapProps) => {
         .bindTooltip('Spawn', { direction: 'top', offset: [0, -6] })
         .addTo(map)
 
-      const head = L.icon({ iconUrl: '/images/map/head.svg', iconSize: [16, 16], className: styles.head })
-      for (const [x, z] of meta.players ?? []) {
-        L.marker(toLatLng(x + 0.5, z + 0.5), { icon: head, keyboard: false })
-          .bindTooltip('A player was last here', { direction: 'top', offset: [0, -8] })
-          .addTo(map)
-      }
+      headIcon.current = L.icon({ iconUrl: '/images/map/head.svg', iconSize: [16, 16], className: styles.head })
+      heads.current = L.layerGroup().addTo(map)
+      project.current = toLatLng
+      setReady(true)
 
       map.fitBounds(land)
       map.on('mousemove', (e) => {
@@ -104,9 +113,48 @@ const WorldMap = ({ tilesUrl }: WorldMapProps) => {
 
     return () => {
       cancelled = true
+      heads.current = null
+      setReady(false)
       map?.remove()
     }
   }, [meta, tilesUrl])
+
+  // Live heads: polled only while the server is online, cleared otherwise.
+  useEffect(() => {
+    const layer = heads.current
+    if (!ready || !layer) return
+    if (!live || !liveUrl) {
+      layer.clearLayers()
+      return
+    }
+    let stopped = false
+    const update = async () => {
+      try {
+        const response = await fetch(liveUrl)
+        if (!response.ok) throw new Error(String(response.status))
+        const data: { updatedAt: string; players: [number, number][] } = await response.json()
+        if (stopped) return
+        const fresh = Date.now() - Date.parse(data.updatedAt) < STALE_MS
+        layer.clearLayers()
+        for (const [x, z] of fresh ? data.players : []) {
+          import('leaflet').then((L) => {
+            if (stopped || !project.current || !headIcon.current) return
+            L.marker(project.current(x + 0.5, z + 0.5), { icon: headIcon.current, keyboard: false })
+              .bindTooltip('A player is here', { direction: 'top', offset: [0, -8] })
+              .addTo(layer)
+          })
+        }
+      } catch {
+        if (!stopped) layer.clearLayers()
+      }
+    }
+    update()
+    const timer = setInterval(update, LIVE_EVERY_MS)
+    return () => {
+      stopped = true
+      clearInterval(timer)
+    }
+  }, [ready, live, liveUrl])
 
   if (error) return <p>The map isn&apos;t available right now.</p>
 

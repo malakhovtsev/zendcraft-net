@@ -4,8 +4,8 @@ cut into Leaflet tiles.
 
   render.py WORLD_DIR OUT_DIR [--radius BLOCKS]
 
-Draws every explored chunk (or only a radius around spawn), plus where each
-player last was, without saying who: no names, shuffled, whole blocks.
+Draws every explored chunk (or only a radius around spawn). Player files are
+never read: where online players are comes live from the game server.
 
 Region files hold 32x32 chunks; each chunk has a height map (the first block
 from the top that lets no sky light through) and 16-block sections of block
@@ -247,26 +247,6 @@ def chunk_bounds(world, radius, spawn):
     return x0, z0, x1, z1
 
 
-def player_spots(world, x0, z0, width, height):
-    """Where players last were in the overworld, without who: shuffled, whole
-    blocks, only inside the map."""
-    import random
-
-    spots = []
-    for path in (world / "players").glob("*.dat"):
-        try:
-            data = read_nbt(gzip.decompress(path.read_bytes()))
-        except Exception:  # noqa: BLE001 - a broken file is skipped
-            continue
-        if data.get("Dimension", 0) != 0:
-            continue
-        x, _, z = (math.floor(v) for v in data["Pos"])
-        if x0 <= x < x0 + width and z0 <= z < z0 + height:
-            spots.append([x, z])
-    random.shuffle(spots)
-    return spots
-
-
 def render(world, radius):
     level = read_nbt(gzip.decompress((world / "level.dat").read_bytes()))["Data"]
     spawn = (level["SpawnX"], level["SpawnZ"])
@@ -337,7 +317,6 @@ def render(world, radius):
         "height": height,
         "maxZoom": max_zoom,
         "explored": [bx0, bz0, bx1, bz1],  # block bounds of the drawn land
-        "players": player_spots(world, x0, z0, width, height),
     }
     return Image.fromarray(image, "RGBA"), meta
 
