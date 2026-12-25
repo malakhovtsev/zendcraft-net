@@ -103,8 +103,11 @@ export default function ClassicPage() {
       </p>
 
       <br />
-      <h3>World Map</h3>
-      <p>Everywhere explored so far, redrawn after every session. While the server is online, heads show where players are.</p>
+      <h3>
+        <Hint text="Everywhere explored so far, redrawn after every session. While the server is online, heads show where players are.">
+          <b>World Map</b>
+        </Hint>
+      </h3>
       <br />
       <WorldMap
         tilesUrl="/map-tiles/java-1.5.2"
