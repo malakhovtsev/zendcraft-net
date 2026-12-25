@@ -25,6 +25,7 @@ interface WorldMapProps {
   live?: boolean
 }
 
+const SCALE_STEPS = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000]
 const LIVE_EVERY_MS = 10_000
 const STALE_MS = 2 * 60_000 // older than this, the game server stopped updating it
 
@@ -38,6 +39,7 @@ const WorldMap = ({ tilesUrl, liveUrl, live = false }: WorldMapProps) => {
   const [ready, setReady] = useState(false)
   const [meta, setMeta] = useState<MapMeta | null>(null)
   const [error, setError] = useState(false)
+  const [scaleBar, setScaleBar] = useState<{ blocks: number; px: number } | null>(null)
   const [cursor, setCursor] = useState<[number, number] | null>(null)
 
   useEffect(() => {
@@ -77,7 +79,10 @@ const WorldMap = ({ tilesUrl, liveUrl, live = false }: WorldMapProps) => {
         zoomSnap: 0.25, // so the explored land can fill the frame
         zoomDelta: 1,
       })
-      L.tileLayer(`${tilesUrl}/{z}/{x}/{y}.png`, {
+      // Each render reuses the same tile paths, often at a new scale, so the
+      // render time goes in the URL: browsers never mix tiles of two renders.
+      const version = encodeURIComponent(meta.renderedAt)
+      L.tileLayer(`${tilesUrl}/{z}/{x}/{y}.png?v=${version}`, {
         tileSize: meta.tileSize,
         maxNativeZoom: meta.maxZoom,
         bounds,
@@ -101,7 +106,15 @@ const WorldMap = ({ tilesUrl, liveUrl, live = false }: WorldMapProps) => {
       project.current = toLatLng
       setReady(true)
 
+      // A scale bar in blocks: the roundest length that draws 40-120 px wide.
+      const updateScale = () => {
+        const pxPerBlock = 2 ** map!.getZoom() / scale
+        const blocks = SCALE_STEPS.find((b) => b * pxPerBlock >= 40) ?? SCALE_STEPS[SCALE_STEPS.length - 1]
+        setScaleBar({ blocks, px: Math.round(blocks * pxPerBlock) })
+      }
+      map.on('zoomend', updateScale)
       map.fitBounds(land)
+      updateScale()
       map.on('mousemove', (e) => {
         setCursor([
           Math.floor(e.latlng.lng * scale + meta.origin[0]),
@@ -162,8 +175,14 @@ const WorldMap = ({ tilesUrl, liveUrl, live = false }: WorldMapProps) => {
     <div className={styles.frame}>
       <div ref={container} className={styles.map} />
       <div className={styles.footer}>
-        <span>{cursor ? `X ${cursor[0]}  Z ${cursor[1]}` : 'Hover the map for coordinates'}</span>
-        {meta?.renderedAt && <span>Updated {new Date(meta.renderedAt).toLocaleDateString()}</span>}
+        <span>{cursor ? `X ${cursor[0]}  Z ${cursor[1]}` : 'Hover for coordinates'}</span>
+        {scaleBar && (
+          <span className={styles.scale}>
+            <span className={styles.scaleBar} style={{ width: scaleBar.px }} />
+            {scaleBar.blocks.toLocaleString()} blocks
+          </span>
+        )}
+        {meta?.renderedAt && <span>{new Date(meta.renderedAt).toLocaleDateString()}</span>}
       </div>
     </div>
   )
