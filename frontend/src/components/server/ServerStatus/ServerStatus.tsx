@@ -67,7 +67,7 @@ const ServerStatus = ({ loading, status, showPlayers = true }: ServerStatusProps
       <span className={styles.statusGroup}>
         <span className={`${styles.statusText} ${statusClass}`}>{statusText}</span>
         <img
-          className={styles.lampIcon}
+          className={`${styles.lampIcon} ${lampIcon.endsWith('.svg') ? styles.shaped : ''}`}
           src={lampIcon}
           alt={lampAlt}
         />
