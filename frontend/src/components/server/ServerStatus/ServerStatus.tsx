@@ -56,7 +56,9 @@ const ServerStatus = ({ loading, status, showPlayers = true, pingUrl, pingPlace,
   let hint: string | null = null
 
   if (isPaused) {
+    // Stopped on purpose, like sleeping: orange, not the red of a fault.
     statusText = 'Paused'
+    statusClass = styles.sleeping
     lampAlt = 'Paused'
   } else if (state === 'online') {
     statusText = 'Online'
