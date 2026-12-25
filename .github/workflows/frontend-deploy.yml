@@ -20,7 +20,7 @@ concurrency:
 env:
   AWS_REGION: us-east-2
   DEPLOY_ROLE_ARN: arn:aws:iam::476287788555:role/zendcraft-github-deploy
-  SITE_BUCKET: www.zendcraft.net
+  SITE_BUCKET: zendcraft-site-476287788555
   DISTRIBUTION_ID: E1S67IML931NSV
 
 jobs:

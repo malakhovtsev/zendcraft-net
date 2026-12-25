@@ -45,13 +45,13 @@ data "aws_iam_policy_document" "github_deploy" {
   statement {
     sid       = "SyncFrontend"
     actions   = ["s3:ListBucket"]
-    resources = [aws_s3_bucket.site.arn]
+    resources = [aws_s3_bucket.frontend.arn]
   }
 
   statement {
     sid       = "WriteFrontendFiles"
     actions   = ["s3:PutObject", "s3:DeleteObject"]
-    resources = ["${aws_s3_bucket.site.arn}/*"]
+    resources = ["${aws_s3_bucket.frontend.arn}/*"]
   }
 
   statement {

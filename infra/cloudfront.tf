@@ -20,7 +20,7 @@ data "aws_cloudfront_origin_request_policy" "all_viewer_except_host" {
 }
 
 locals {
-  s3_origin_id      = "zendcraft.net.s3.amazonaws.com-mccu8k6t8r9"
+  s3_origin_id      = "site"
   backend_origin_id = "backend"
 }
 
@@ -36,16 +36,11 @@ resource "aws_cloudfront_distribution" "site" {
     Name = "zendcraft-distribution"
   }
 
+  # The private site bucket, read through Origin Access Control.
   origin {
-    origin_id   = local.s3_origin_id
-    domain_name = aws_s3_bucket_website_configuration.site.website_endpoint
-
-    custom_origin_config {
-      http_port              = 80
-      https_port             = 443
-      origin_protocol_policy = "http-only"
-      origin_ssl_protocols   = ["SSLv3", "TLSv1", "TLSv1.1", "TLSv1.2"]
-    }
+    origin_id                = local.s3_origin_id
+    domain_name              = aws_s3_bucket.frontend.bucket_regional_domain_name
+    origin_access_control_id = aws_cloudfront_origin_access_control.frontend.id
   }
 
   # The API function URL. Origin Access Control signs every request, and the
@@ -89,6 +84,21 @@ resource "aws_cloudfront_distribution" "site" {
     }
   }
 
+  # Missing pages get the site's own 404 page.
+  custom_error_response {
+    error_code            = 404
+    response_code         = 404
+    response_page_path    = "/404.html"
+    error_caching_min_ttl = 60
+  }
+
+  custom_error_response {
+    error_code            = 403
+    response_code         = 404
+    response_page_path    = "/404.html"
+    error_caching_min_ttl = 60
+  }
+
   restrictions {
     geo_restriction {
       restriction_type = "none"
@@ -102,32 +112,48 @@ resource "aws_cloudfront_distribution" "site" {
   }
 }
 
-# zendcraft.net is the canonical address; www keeps working by redirecting
-# there with the same path and query string.
+# Runs on every site request (not /api):
+# - www.zendcraft.net redirects to zendcraft.net, same path and query;
+# - /classic redirects to /classic/, as the static export expects;
+# - /classic/ is served from classic/index.html, since the bucket is read
+#   through its REST API, which has no index documents.
 resource "aws_cloudfront_function" "redirect_www_to_apex" {
   name    = "redirect-www-to-apex"
+  comment = "www to apex redirect, trailing slashes, index.html"
   runtime = "cloudfront-js-2.0"
   publish = true
   code    = <<-EOT
-    function handler(event) {
-      var request = event.request;
-      if (request.headers.host.value !== 'www.zendcraft.net') {
-        return request;
-      }
-
-      var query = Object.keys(request.querystring).map(function (key) {
-        var param = request.querystring[key];
-        var values = param.multiValue ? param.multiValue : [param];
-        return values.map(function (v) { return key + '=' + v.value; }).join('&');
-      }).join('&');
-
+    function redirect(location) {
       return {
         statusCode: 301,
         statusDescription: 'Moved Permanently',
-        headers: {
-          location: { value: 'https://zendcraft.net' + request.uri + (query ? '?' + query : '') }
-        }
+        headers: { location: { value: location } }
       };
+    }
+
+    function queryString(querystring) {
+      var query = Object.keys(querystring).map(function (key) {
+        var param = querystring[key];
+        var values = param.multiValue ? param.multiValue : [param];
+        return values.map(function (v) { return key + '=' + v.value; }).join('&');
+      }).join('&');
+      return query ? '?' + query : '';
+    }
+
+    function handler(event) {
+      var request = event.request;
+      var uri = request.uri;
+
+      if (request.headers.host.value === 'www.zendcraft.net') {
+        return redirect('https://zendcraft.net' + uri + queryString(request.querystring));
+      }
+
+      if (uri.endsWith('/')) {
+        request.uri = uri + 'index.html';
+      } else if (uri.split('/').pop().indexOf('.') === -1) {
+        return redirect(uri + '/' + queryString(request.querystring));
+      }
+      return request;
     }
   EOT
 }
