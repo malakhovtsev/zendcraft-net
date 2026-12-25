@@ -21,17 +21,14 @@
   color: yellowgreen;
 }
 
-.statusText.offline,
+/* Asleep or waking is normal for this server; red means something's wrong. */
+.statusText.sleeping,
 .statusText.loading {
   color: darkorange;
 }
 
-.statusText.sleeping {
-  color: lightskyblue;
-}
-
-.statusText.waking {
-  color: gold;
+.statusText.offline {
+  color: #ff5555;
 }
 
 .statusText.unavailable {
@@ -79,24 +76,22 @@
   visibility: visible;
 }
 
-/* The bed has a transparent background, so the square shadow images get
-   site-wide would outline empty space; shadow the drawing itself instead. */
-.lampIcon.shaped {
-  box-shadow: none;
-  filter: drop-shadow(1px 1px 0 #000);
-}
-
-/* Five rising green bars; the shadow matches the site's text shadow. */
+/* Five rising bars, green up to the ping's level and dark after it, like the
+   in-game server list; the shadow matches the site's text shadow. */
 .bars {
   display: inline-flex;
   align-items: flex-end;
   gap: 2px;
   height: 16px;
-  filter: drop-shadow(2px 2px 0 #000);
 }
 
 .bar {
   width: 3px;
+  background: #333;
+  box-shadow: 2px 2px 0 #000;
+}
+
+.bar.barOn {
   background: #55ff55;
 }
 

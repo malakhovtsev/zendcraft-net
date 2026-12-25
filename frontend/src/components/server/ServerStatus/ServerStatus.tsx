@@ -2,6 +2,7 @@
 
 import { useId } from 'react'
 import styles from './ServerStatus.module.css'
+import { signalBars, usePing } from './usePing'
 
 // 'unavailable' is the site's own: the status API couldn't be reached.
 export type ServerState = 'online' | 'waking' | 'sleeping' | 'offline' | 'unavailable'
@@ -19,10 +20,17 @@ interface ServerStatusProps {
   loading: boolean
   status?: ServerStatusData | null
   showPlayers?: boolean
+  // A small URL in the game server's datacenter, to time the round trip to.
+  pingUrl?: string
+  // Where that datacenter is, for the tooltip ("Germany").
+  pingPlace?: string
+  testPing?: number | null
 }
 
-const ServerStatus = ({ loading, status, showPlayers = true }: ServerStatusProps) => {
+const ServerStatus = ({ loading, status, showPlayers = true, pingUrl, pingPlace, testPing }: ServerStatusProps) => {
   const tooltipId = useId()
+  const pingTooltipId = useId()
+  const ping = usePing(pingUrl, !loading && status?.state === 'online', testPing)
 
   if (loading) {
     return (
@@ -57,15 +65,15 @@ const ServerStatus = ({ loading, status, showPlayers = true }: ServerStatusProps
   } else if (state === 'sleeping') {
     statusText = 'Sleeping'
     statusClass = styles.sleeping
-    lampIcon = '/images/status/bed.svg'
     lampAlt = 'Sleeping'
-    hint = 'It sleeps while nobody plays. Ask on Discord to wake it up.'
+    hint = 'It sleeps while nobody plays. Use /wake-up on Discord to start it.'
   } else if (state === 'waking') {
     statusText = 'Waking up...'
-    statusClass = styles.waking
-    lampIcon = '/images/status/bed.svg'
+    statusClass = styles.sleeping
     lampAlt = 'Waking up'
     hint = 'Usually ready in a couple of minutes.'
+  } else if (state === 'offline') {
+    hint = "The server is up but isn't answering. Something's wrong."
   } else if (state === 'unavailable') {
     statusText = 'Unavailable'
     statusClass = styles.unavailable
@@ -83,11 +91,7 @@ const ServerStatus = ({ loading, status, showPlayers = true }: ServerStatusProps
         aria-describedby={hint ? tooltipId : undefined}
       >
         <span className={`${styles.statusText} ${statusClass} ${hint ? styles.hasHint : ''}`}>{statusText}</span>
-        <img
-          className={`${styles.lampIcon} ${lampIcon.endsWith('.svg') ? styles.shaped : ''}`}
-          src={lampIcon}
-          alt={lampAlt}
-        />
+        <img className={styles.lampIcon} src={lampIcon} alt={lampAlt} />
         {hint && (
           <span id={tooltipId} role="tooltip" className={styles.tooltip}>
             {hint}
@@ -103,12 +107,23 @@ const ServerStatus = ({ loading, status, showPlayers = true }: ServerStatusProps
             <span className={`${styles.statusText} ${playerCount > 0 ? styles.online : styles.offline}`}>
               {playerCount}/{status?.maxPlayers ?? 20}
             </span>
-            {/* Signal bars in the spirit of the in-game server list. */}
-            <span className={styles.bars} aria-hidden="true">
-              {[1, 2, 3, 4, 5].map((n) => (
-                <span key={n} className={styles.bar} />
-              ))}
-            </span>
+            {/* Signal bars like the in-game server list, from a real ping. */}
+            {ping !== null && (
+              <span
+                className={`${styles.bars} ${styles.tooltipHost}`}
+                tabIndex={0}
+                role="img"
+                aria-label={`Ping about ${ping} ms`}
+                aria-describedby={pingTooltipId}
+              >
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <span key={n} className={`${styles.bar} ${n <= signalBars(ping) ? styles.barOn : ''}`} />
+                ))}
+                <span id={pingTooltipId} role="tooltip" className={styles.tooltip}>
+                  ~{ping} ms from you to the server{pingPlace ? ` in ${pingPlace}` : ''}
+                </span>
+              </span>
+            )}
           </span>
         </>
       )}
