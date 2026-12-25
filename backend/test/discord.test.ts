@@ -5,6 +5,16 @@ const mocks = vi.hoisted(() => ({
   getServerStatus: vi.fn(),
   findServer: vi.fn(),
   lambdaSend: vi.fn(),
+  ssmSend: vi.fn(),
+}));
+
+vi.mock('@aws-sdk/client-ssm', () => ({
+  SSMClient: class {
+    send = mocks.ssmSend;
+  },
+  PutParameterCommand: class {
+    constructor(public input: { Name: string; Value: string; Type: string }) {}
+  },
 }));
 
 vi.mock('@aws-sdk/client-lambda', () => ({
@@ -71,6 +81,8 @@ beforeEach(() => {
   mocks.getServerStatus.mockReset();
   mocks.findServer.mockReset();
   mocks.lambdaSend.mockReset().mockResolvedValue({});
+  mocks.ssmSend.mockReset().mockResolvedValue({});
+  wakeConfig.replyParameter = '';
   Object.assign(wakeConfig, { roleId: 'role-whitelisted', githubToken: 'gh-token' });
 });
 
@@ -143,6 +155,27 @@ describe('/wake-up', () => {
     const [url, init] = fetchSpy!.mock.calls.find(([u]) => String(u).includes('github'))!;
     expect(url).toBe('https://api.github.com/repos/malakhovtsev/zendcraft-net/actions/workflows/game-server-wake.yml/dispatches');
     expect(JSON.parse(init!.body as string)).toEqual({ ref: 'main' });
+  });
+
+  it('leaves the reply token for the workflow before starting it', async () => {
+    mocks.findServer.mockResolvedValue(null);
+    wakeConfig.replyParameter = '/zendcraft/discord/wake-reply';
+    const { fetchSpy } = await run(command('wake-up', ['role-whitelisted']));
+    const put = mocks.ssmSend.mock.calls[0][0].input;
+    expect(put.Name).toBe('/zendcraft/discord/wake-reply');
+    expect(put.Type).toBe('SecureString');
+    expect(JSON.parse(put.Value)).toMatchObject({ token: expect.any(String), applicationId: expect.any(String) });
+    // Saved before the workflow can look for it
+    const github = fetchSpy!.mock.invocationCallOrder[fetchSpy!.mock.calls.findIndex(([u]) => String(u).includes('github'))];
+    expect(mocks.ssmSend.mock.invocationCallOrder[0]).toBeLessThan(github);
+  });
+
+  it('still wakes the server if the token can\'t be saved', async () => {
+    mocks.findServer.mockResolvedValue(null);
+    wakeConfig.replyParameter = '/zendcraft/discord/wake-reply';
+    mocks.ssmSend.mockRejectedValue(new Error('denied'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await run(command('wake-up', ['role-whitelisted']))).edit!.content).toContain('Waking up!');
   });
 
   it('says so when GitHub refuses', async () => {

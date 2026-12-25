@@ -32,7 +32,7 @@ SETTINGS = {
 
 # Passed on when set, skipped when not.
 OPTIONAL_SETTINGS = {
-    "DISCORD_WEBHOOK_URL": "DISCORD_WEBHOOK_URL",  # wake/sleep announcements
+    "DISCORD_ADMIN_WEBHOOK_URL": "DISCORD_ADMIN_WEBHOOK_URL",  # warnings for admins
     "GAME_EVENTS_TOKEN": "GAME_EVENTS_TOKEN",  # play events for the site
     "SITE_BUCKET": "SITE_BUCKET",  # live player positions for the site's map
 }

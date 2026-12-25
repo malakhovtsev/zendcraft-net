@@ -5,7 +5,7 @@
   backup      archive the server folder to S3 and read it back to verify it;
               while Minecraft runs, saving pauses around the copy (nightly timer)
   ddns        point the play hostname at this server's public IPv4
-  announce-up wait until Minecraft answers, then tell Discord it's up
+  announce-up check Minecraft answers after a wake; warn the admins if not
   agent       follow the Minecraft log and report joins, leaves and stops to
               the site's API, and while anyone is online publish where they
               are (no names) for the site's map (a service while it runs)
@@ -72,9 +72,11 @@ def log(message):
 
 
 def announce(message):
-    """Posts to the Discord channel behind DISCORD_WEBHOOK_URL, if one is set.
-    Never fails the caller: an announcement is nice, not necessary."""
-    url = os.environ.get("DISCORD_WEBHOOK_URL")
+    """Posts a warning to the admins' Discord channel behind
+    DISCORD_ADMIN_WEBHOOK_URL, if one is set. Never fails the caller.
+    (Players learn the server is up from their /wake-up reply, which the
+    wake workflow edits.)"""
+    url = os.environ.get("DISCORD_ADMIN_WEBHOOK_URL")
     if not url:
         return
     request = urllib.request.Request(
@@ -87,12 +89,7 @@ def announce(message):
     try:
         urllib.request.urlopen(request, timeout=10).close()
     except Exception as e:  # noqa: BLE001 - see docstring
-        log(f"Discord announcement failed: {e}")
-
-
-def idle_hours():
-    hours = int(os.environ.get("IDLE_SECONDS", "7200")) / 3600
-    return f"{hours:g} h"
+        log(f"Discord warning failed: {e}")
 
 
 def s3():
@@ -445,13 +442,10 @@ def announce_up():
     for _ in range(60):
         try:
             player_count(port)
-            break
+            return
         except Exception:  # noqa: BLE001 - still starting
             time.sleep(5)
-    else:
-        log("Minecraft didn't answer within 5 minutes; not announcing")
-        return
-    announce(f"🟢 **Classic is up!** Hop on. It goes back to sleep after {idle_hours()} without players.")
+    announce("⚠️ **Classic's world was restored but Minecraft didn't answer within 5 minutes.** It deletes itself after the idle timeout.")
 
 
 def idle_check():
@@ -518,7 +512,6 @@ def sleep():
     with urllib.request.urlopen(request, timeout=30) as r:
         action = json.load(r)["action"]
     log(f"Deleting server {server_id} (action {action['id']})")
-    announce(f"😴 **Classic is asleep**: world backed up after {idle_hours()} without players. Use `/wake-up` to start it again.")
 
 
 COMMANDS = {

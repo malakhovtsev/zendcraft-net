@@ -68,6 +68,32 @@ resource "aws_iam_role_policy" "discord_self_invoke" {
   policy = data.aws_iam_policy_document.discord_self_invoke.json
 }
 
+# The /wake-up reply's token, left by the bot for the wake workflow, which
+# edits the reply when Minecraft is up (or didn't start). Workflow inputs show
+# in the public run history, so it goes through here instead. Expires in 15 min.
+resource "aws_ssm_parameter" "discord_wake_reply" {
+  name  = "/zendcraft/discord/wake-reply"
+  type  = "SecureString"
+  value = "{}"
+
+  lifecycle {
+    ignore_changes = [value] # written by the bot and the workflow
+  }
+}
+
+data "aws_iam_policy_document" "discord_wake_reply" {
+  statement {
+    actions   = ["ssm:PutParameter"]
+    resources = [aws_ssm_parameter.discord_wake_reply.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "discord_wake_reply" {
+  name   = "wake-reply"
+  role   = aws_iam_role.discord.id
+  policy = data.aws_iam_policy_document.discord_wake_reply.json
+}
+
 resource "aws_cloudwatch_log_group" "discord" {
   name              = "/aws/lambda/${local.discord_function_name}"
   retention_in_days = 14
@@ -95,6 +121,7 @@ resource "aws_lambda_function" "discord" {
       JAVA_SERVER_PORT     = tostring(var.java_server_port)
       HCLOUD_READ_TOKEN    = var.hcloud_read_token
       GAME_SERVER_NAME     = "zendcraft-classic"
+      WAKE_REPLY_PARAMETER = aws_ssm_parameter.discord_wake_reply.name
     }
   }
 
