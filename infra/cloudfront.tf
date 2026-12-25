@@ -86,6 +86,18 @@ resource "aws_cloudfront_distribution" "site" {
     origin_request_policy_id = data.aws_cloudfront_origin_request_policy.all_viewer_except_host.id
   }
 
+  # The game server's agent POSTs play events here. Origin Access Control
+  # signs the request; the agent sends the body's SHA-256 so it can.
+  ordered_cache_behavior {
+    path_pattern             = "/api/game-events"
+    target_origin_id         = local.backend_origin_id
+    viewer_protocol_policy   = "https-only"
+    allowed_methods          = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]
+    cached_methods           = ["GET", "HEAD"]
+    cache_policy_id          = data.aws_cloudfront_cache_policy.caching_disabled.id
+    origin_request_policy_id = data.aws_cloudfront_origin_request_policy.all_viewer_except_host.id
+  }
+
   ordered_cache_behavior {
     path_pattern             = "/api/*"
     target_origin_id         = local.backend_origin_id

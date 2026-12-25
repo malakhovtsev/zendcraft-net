@@ -93,9 +93,9 @@ data "aws_iam_policy_document" "github_deploy" {
   }
 
   statement {
-    sid       = "ReadGameServerBackupKey"
+    sid       = "ReadGameServerSecrets"
     actions   = ["ssm:GetParameter"]
-    resources = [aws_ssm_parameter.game_server_backup_key.arn]
+    resources = [aws_ssm_parameter.game_server_backup_key.arn, aws_ssm_parameter.game_events_token.arn]
   }
 }
 
