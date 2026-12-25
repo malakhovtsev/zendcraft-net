@@ -6,6 +6,8 @@
               while Minecraft runs, saving pauses around the copy (nightly timer)
   ddns        point the play hostname at this server's public IPv4
   announce-up wait until Minecraft answers, then tell Discord it's up
+  agent       follow the Minecraft log and report joins, leaves and stops to
+              the site's API (a service while the server runs)
   idle-check  run by a timer; puts the server to sleep after IDLE_SECONDS
               without players
   sleep       stop Minecraft, back up, verify, then delete this server
@@ -19,6 +21,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -37,6 +40,10 @@ SERVER_DIR = Path("/srv/minecraft")
 METADATA = "http://169.254.169.254/hetzner/v1/metadata"
 CONSOLE = Path("/run/minecraft.stdin")  # the server console (minecraft.socket)
 LOCK = Path("/run/zendcraft.lock")  # one backup or sleep at a time
+SERVER_LOG = SERVER_DIR / "server.log"
+LOG_OFFSET = STATE / "log-offset"  # how far into server.log has been reported
+EVENTS_URL = "https://zendcraft.net/api/game-events"
+SERVER_ID = "java-1.5.2"
 
 
 def load_env():
@@ -127,6 +134,8 @@ def restore():
     subprocess.run(["chown", "-R", "minecraft:minecraft", str(SERVER_DIR)], check=True)
 
     STATE.mkdir(parents=True, exist_ok=True)
+    # The restored log is history (already imported); report only what's new.
+    LOG_OFFSET.write_text(str(SERVER_LOG.stat().st_size if SERVER_LOG.exists() else 0))
     RESTORED.touch()
     LAST_ACTIVE.touch()
     log(f"Restored version {obj.get('VersionId')} ({len(data)} bytes)")
@@ -222,6 +231,99 @@ def ddns():
     raise RuntimeError("could not update DNS")
 
 
+# --- agent: play events ------------------------------------------------------
+# Same rules as the site's import (backend/src/sessions/serverLog.ts):
+#   2025-07-11 01:50:39 [INFO] Name[/1.2.3.4:5678] logged in with entity id 4329 at (...)
+#   2025-07-11 01:50:45 [INFO] Name lost connection: disconnect.quitting
+#   2025-07-11 03:00:00 [INFO] Stopping server
+
+LOG_LINE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) \[INFO\] (.*)$")
+JOIN = re.compile(r"^([A-Za-z0-9_]{1,16})\[/[^\]]+\] logged in with entity id")
+LEAVE = re.compile(r"^([A-Za-z0-9_]{1,16}) lost connection: (.*)$")
+
+
+def parse_log_line(line):
+    """One server.log line to a play event, or None. The server runs in UTC."""
+    m = LOG_LINE.match(line.rstrip("\n"))
+    if not m:
+        return None
+    at = m.group(1).replace(" ", "T") + "Z"
+    msg = m.group(2)
+    if j := JOIN.match(msg):
+        return {"type": "join", "player": j.group(1), "at": at}
+    if l := LEAVE.match(msg):
+        return {"type": "leave", "player": l.group(1), "at": at, "reason": l.group(2).strip()[:200]}
+    if msg == "Stopping server":
+        return {"type": "stop", "at": at}
+    return None
+
+
+def now_iso():
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def send_events(events):
+    """POSTs events to the site. CloudFront signs the request on to Lambda,
+    which needs the body's SHA-256 from us. Raises if it isn't accepted."""
+    body = json.dumps({"server": SERVER_ID, "events": events}).encode()
+    request = urllib.request.Request(
+        EVENTS_URL,
+        data=body,
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            # Not Authorization: CloudFront puts its own signature there.
+            "X-Game-Events-Token": env("GAME_EVENTS_TOKEN"),
+            "x-amz-content-sha256": sha256(body),
+            "User-Agent": "zendcraft-agent (https://zendcraft.net)",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=15) as r:
+        r.read()
+
+
+def agent():
+    """Follows server.log and reports play events. The offset only moves on
+    once the site has accepted them, so nothing is lost across restarts or
+    outages; the site ignores events it has already seen."""
+    if not os.environ.get("GAME_EVENTS_TOKEN"):
+        log("No GAME_EVENTS_TOKEN; not reporting play events")
+        while True:  # stay up so systemd doesn't restart it in a loop
+            time.sleep(3600)
+
+    offset = int(LOG_OFFSET.read_text()) if LOG_OFFSET.exists() else 0
+    pending = []
+    retry_at = 0.0
+    while True:
+        if SERVER_LOG.exists():
+            size = SERVER_LOG.stat().st_size
+            if size < offset:  # replaced or truncated: start over
+                offset = 0
+            if size > offset and not pending:
+                with SERVER_LOG.open("rb") as f:
+                    f.seek(offset)
+                    chunk = f.read(256 * 1024)
+                # Only whole lines; a half-written one waits for the next round.
+                end = chunk.rfind(b"\n") + 1
+                lines = chunk[:end].decode("utf-8", "replace").splitlines()
+                pending = [e for e in map(parse_log_line, lines) if e][:100]
+                next_offset = offset + end
+                if not pending:
+                    offset = next_offset
+                    LOG_OFFSET.write_text(str(offset))
+        if pending and time.time() >= retry_at:
+            try:
+                send_events(pending)
+                log(f"Reported {len(pending)} event(s): " + ", ".join(e["type"] + " " + e.get("player", "") for e in pending))
+                offset = next_offset
+                LOG_OFFSET.write_text(str(offset))
+                pending = []
+            except Exception as e:  # noqa: BLE001 - retried
+                log(f"Reporting events failed ({e}); retrying in 30 s")
+                retry_at = time.time() + 30
+        time.sleep(2)
+
+
 # --- idle / sleep ------------------------------------------------------------
 
 
@@ -297,6 +399,14 @@ def sleep():
         subprocess.run(["systemctl", "start", "minecraft.service", "zendcraft-idle.timer", "zendcraft-backup.timer"])
         raise
 
+    # Whoever was still on has left. The agent usually reports Minecraft's
+    # own "Stopping server" line, but the server is about to disappear.
+    if os.environ.get("GAME_EVENTS_TOKEN"):
+        try:
+            send_events([{"type": "stop", "at": now_iso()}])
+        except Exception as e:  # noqa: BLE001 - not worth staying awake for
+            log(f"Couldn't report the stop: {e}")
+
     server_id = metadata("instance-id")
     request = urllib.request.Request(
         f"https://api.hetzner.cloud/v1/servers/{server_id}",
@@ -314,6 +424,7 @@ COMMANDS = {
     "backup": backup,
     "ddns": ddns,
     "announce-up": announce_up,
+    "agent": agent,
     "idle-check": idle_check,
     "sleep": sleep,
 }
