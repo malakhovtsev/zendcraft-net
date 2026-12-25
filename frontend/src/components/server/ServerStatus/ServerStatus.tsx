@@ -70,7 +70,7 @@ const ServerStatus = ({ loading, status, showPlayers = true, pingUrl, pingPlace,
     statusText = 'Sleeping'
     statusClass = styles.sleeping
     lampAlt = 'Sleeping'
-    hint = 'It sleeps while nobody plays. Use /wake-up on Discord to start it.'
+    hint = 'It sleeps while nobody plays, to save resources. Use /wake-up on Discord to start it.'
   } else if (state === 'waking') {
     statusText = 'Waking up...'
     statusClass = styles.sleeping
