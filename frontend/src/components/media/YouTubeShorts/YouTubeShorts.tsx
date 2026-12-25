@@ -2,27 +2,20 @@
 
 import styles from './YouTubeShorts.module.css';
 
-export default function SilentLoopingShorts() {
+// Silent, looping Shorts side by side (stacked on phones).
+export default function YouTubeShorts({ ids }: { ids: string[] }) {
   return (
     <div className={styles['shorts-wrapper']}>
-      <div className={styles['short-container']}>
-        <iframe
-          className={styles['short-iframe']}
-          src="https://www.youtube.com/embed/c3YCBiGu02E?autoplay=1&mute=1&loop=1&playlist=c3YCBiGu02E&controls=0&modestbranding=1&playsinline=1&rel=0"
-          allow="autoplay; encrypted-media; picture-in-picture"
-          allowFullScreen
-          title="Short 1"
-        ></iframe>
-      </div>
-      <div className={styles['short-container']}>
-        <iframe
-          className={styles['short-iframe']}
-          src="https://www.youtube.com/embed/Rl4gHAwp--Y?autoplay=1&mute=1&loop=1&playlist=Rl4gHAwp--Y&controls=0&modestbranding=1&playsinline=1&rel=0"
-          allow="autoplay; encrypted-media; picture-in-picture"
-          allowFullScreen
-          title="Short 2"
-        ></iframe>
-      </div>
+      {ids.map((id, i) => (
+        <div key={id} className={styles['short-container']}>
+          <iframe
+            src={`https://www.youtube.com/embed/${id}?autoplay=1&mute=1&loop=1&playlist=${id}&controls=0&modestbranding=1&playsinline=1&rel=0`}
+            allow="autoplay; encrypted-media; picture-in-picture"
+            allowFullScreen
+            title={`Short ${i + 1}`}
+          ></iframe>
+        </div>
+      ))}
     </div>
   );
 }

@@ -1,0 +1,83 @@
+// Every server the site shows, in nav order. A page, its nav button and its
+// header image come from here, so adding a server starts with an entry.
+// Only what the server can't report itself lives here: version and
+// difficulty are fallbacks until the game server publishes the real values.
+
+export type FlagCode = 'DE' | 'US'
+
+// How the page learns the server's status.
+export type StatusSource =
+  // A server we run: the status API, plus a browser ping to its datacenter.
+  | { kind: 'live'; api: string; pingUrl: string; pingPlace: string }
+  | { kind: 'coming' } // planned, not running yet
+  | { kind: 'paused'; reason: string }
+
+export interface ServerConfig {
+  slug: string // the page's path, /<slug>/
+  nav: string // its button under the logo
+  title: string
+  // "This is the main <WORD> server", the word explained on hover
+  tagline?: { word: string; hint: string }
+  headerImage: string
+  region: { name: string; flag: FlagCode }
+  status: StatusSource
+  details: [label: string, value: string][] // e.g. Version, Difficulty
+  joinOnDiscord?: boolean
+  // World map tiles and live player positions, if the world has a map
+  map?: { tiles: string; live: string }
+  // YouTube Shorts with a line above them
+  shorts?: { intro: string; ids: string[] }
+}
+
+export const DISCORD_INVITE = 'https://discord.gg/McyvbNsrED'
+
+export const servers: ServerConfig[] = [
+  {
+    slug: 'classic',
+    nav: 'Classic',
+    title: 'Java Edition: OG Survival',
+    tagline: {
+      word: 'NOSTALGIA',
+      hint: 'Picked as one of the first and most nostalgic versions among most of our friends.',
+    },
+    headerImage: '/images/header/java-og.webp',
+    region: { name: 'Germany', flag: 'DE' },
+    // Hetzner's test server in Falkenstein, the game server's datacenter.
+    status: { kind: 'live', api: '/api/java-server-status', pingUrl: 'https://fsn1-speed.hetzner.com/', pingPlace: 'Germany' },
+    details: [
+      ['Version', '1.5.2'],
+      ['Difficulty', 'NORMAL'],
+    ],
+    joinOnDiscord: true,
+    map: { tiles: '/map-tiles/java-1.5.2', live: '/live/java-1.5.2.json' },
+  },
+  {
+    slug: 'creative',
+    nav: 'Creative',
+    title: 'Java Edition: Creative Mode',
+    headerImage: '/images/header/java-creative.webp',
+    region: { name: 'US East', flag: 'US' },
+    status: { kind: 'coming' },
+    details: [],
+    shorts: { intro: 'Planned to be based on my old city map:', ids: ['c3YCBiGu02E', 'Rl4gHAwp--Y'] },
+  },
+  {
+    slug: 'bedrock',
+    nav: 'Bedrock',
+    title: 'Bedrock Edition',
+    tagline: {
+      word: 'SURVIVAL',
+      hint: "The only edition that's always on the newest version and on every platform at the same time.",
+    },
+    headerImage: '/images/header/bedrock.webp',
+    region: { name: 'US East', flag: 'US' },
+    status: { kind: 'paused', reason: 'The Realm is paused for now. Ask on Discord if you want it back.' },
+    details: [
+      ['Achievements', 'ON'],
+      ['Show Coordinates', 'ON'],
+      ['Difficulty', 'EASY'],
+    ],
+  },
+]
+
+export const findServer = (slug: string) => servers.find((s) => s.slug === slug)

@@ -1,0 +1,156 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import Flag from '@/components/server/Flag/Flag';
+import Hint from '@/components/ui/Hint/Hint';
+import WorldMap from '@/components/map/WorldMap/WorldMap';
+import YouTubeShorts from '@/components/media/YouTubeShorts/YouTubeShorts';
+import ServerStatus, { ServerStatusData } from '@/components/server/ServerStatus/ServerStatus';
+import { DISCORD_INVITE, ServerConfig } from '@/config/servers';
+import styles from './ServerPage.module.css';
+
+const POLL_MS = 10_000;
+
+// Preview without a real server (servers with a live status only):
+//   ?test-players-count=3   online with 3 players
+//   ?test-state=sleeping    or waking / offline / unavailable
+//   ?test-ping=250          signal bars for a 250 ms ping
+function testPing(): number | null {
+  const ping = new URLSearchParams(window.location.search).get('test-ping');
+  return ping === null ? null : Math.max(0, Number(ping) || 0);
+}
+
+function testStatus(): ServerStatusData | null {
+  const params = new URLSearchParams(window.location.search);
+  const players = params.get('test-players-count');
+  const state = params.get('test-state');
+  if (state === 'sleeping' || state === 'waking' || state === 'offline' || state === 'unavailable') {
+    return { state, online: false, playerCount: 0 };
+  }
+  if (players !== null) {
+    return { state: 'online', online: true, playerCount: Math.max(0, Number(players) || 0), maxPlayers: 20 };
+  }
+  return null;
+}
+
+// Polls the status API, for servers we run.
+function useLiveStatus(api: string | null) {
+  const [status, setStatus] = useState<ServerStatusData | null>(null);
+  const [loading, setLoading] = useState(api !== null);
+
+  useEffect(() => {
+    if (!api) return;
+    const test = testStatus();
+    if (test) {
+      setStatus(test);
+      setLoading(false);
+      return;
+    }
+    const fetchStatus = async () => {
+      try {
+        const response = await fetch(api);
+        if (!response.ok) throw new Error(`Status API answered ${response.status}`);
+        setStatus(await response.json());
+      } catch {
+        // The API itself failed; that says nothing about the game server.
+        setStatus({ state: 'unavailable', online: false, playerCount: 0 });
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchStatus();
+    const interval = setInterval(fetchStatus, POLL_MS);
+    return () => clearInterval(interval);
+  }, [api]);
+
+  return { status, loading };
+}
+
+export default function ServerPage({ server }: { server: ServerConfig }) {
+  const live = server.status.kind === 'live' ? server.status : null;
+  const { status: liveStatus, loading } = useLiveStatus(live?.api ?? null);
+  const [pingOverride, setPingOverride] = useState<number | null>(null);
+  useEffect(() => setPingOverride(testPing()), []);
+
+  const status: ServerStatusData | null =
+    server.status.kind === 'coming'
+      ? { online: false, comingSoon: true, playerCount: 0 }
+      : server.status.kind === 'paused'
+        ? { online: false, paused: true, playerCount: 0, pausedReason: server.status.reason }
+        : liveStatus;
+  const RegionFlag = Flag[server.region.flag];
+
+  return (
+    <main className={styles.main}>
+      <h2>{server.title}</h2>
+      <br />
+
+      {server.tagline && (
+        <>
+          <p>
+            This is the main{' '}
+            <Hint text={server.tagline.hint}>
+              <b>{server.tagline.word}</b>
+            </Hint>{' '}
+            server
+          </p>
+          <br />
+        </>
+      )}
+
+      <ServerStatus
+        loading={live ? loading : false}
+        status={status}
+        showPlayers={live !== null}
+        pingUrl={live?.pingUrl}
+        pingPlace={live?.pingPlace}
+        testPing={live ? pingOverride : null}
+      />
+      <p>
+        Region: <b>{server.region.name}</b> <RegionFlag />
+      </p>
+      {server.details.map(([label, value]) => (
+        <p key={label}>
+          {label}: <b>{value}</b>
+        </p>
+      ))}
+      <br />
+
+      {server.joinOnDiscord && (
+        <p>
+          Instructions to join are on{' '}
+          <strong>
+            <a href={DISCORD_INVITE} target="_blank" rel="noreferrer">
+              Discord
+            </a>
+          </strong>
+        </p>
+      )}
+
+      {server.shorts && (
+        <>
+          <p>{server.shorts.intro}</p>
+          <br />
+          <YouTubeShorts ids={server.shorts.ids} />
+        </>
+      )}
+
+      {server.map && (
+        <>
+          <br />
+          <h3>
+            <Hint text="Everywhere explored so far, redrawn after every session. While the server is online, heads show where players are.">
+              <b>World Map</b>
+            </Hint>
+          </h3>
+          <br />
+          <WorldMap
+            tilesUrl={server.map.tiles}
+            liveUrl={server.map.live}
+            live={!loading && status?.state === 'online'}
+          />
+        </>
+      )}
+    </main>
+  );
+}
