@@ -1,0 +1,111 @@
+# The Discord bot: slash commands (/status, /wake-up) arrive as signed HTTPS
+# requests from Discord, so nothing runs between them and idle costs nothing.
+#
+# It is its own small Node function rather than a route in the API image:
+# - Discord wants an answer within 3 s, cold start included, which a plain
+#   zip starts well inside;
+# - Discord POSTs, and CloudFront's signed requests to a function URL (as the
+#   API uses) need the sender to hash the body, which Discord doesn't. So this
+#   URL is open, and the function itself rejects anything Discord didn't sign.
+
+variable "discord_public_key" {
+  description = "The Discord application's public key, to check that interactions come from Discord"
+  type        = string
+  default     = "5eb948c6e0c7345cb978f959a8f9d43ca67b752ff420946b007504d204f8fd80"
+}
+
+variable "discord_wake_role_id" {
+  description = "ID of the Discord role allowed to use /wake-up; empty turns /wake-up off"
+  type        = string
+  default     = ""
+}
+
+variable "github_wake_token" {
+  description = "Fine-grained GitHub token with Actions: write on this repo only, to start the wake workflow; empty turns /wake-up off"
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+locals {
+  discord_function_name = "zendcraft-discord"
+}
+
+# Terraform creates the function with a stand-in; the backend deploy workflow
+# uploads the real code (backend/src/discord) and owns it from then on.
+data "archive_file" "discord_placeholder" {
+  type        = "zip"
+  output_path = "${path.module}/.terraform/discord-placeholder.zip"
+
+  source {
+    filename = "index.js"
+    content  = "exports.handler = async () => ({ statusCode: 503, body: 'not deployed yet' });\n"
+  }
+}
+
+resource "aws_iam_role" "discord" {
+  name               = "zendcraft-discord-lambda"
+  assume_role_policy = data.aws_iam_policy_document.api_assume.json
+}
+
+resource "aws_iam_role_policy_attachment" "discord_logs" {
+  role       = aws_iam_role.discord.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
+
+resource "aws_cloudwatch_log_group" "discord" {
+  name              = "/aws/lambda/${local.discord_function_name}"
+  retention_in_days = 14
+}
+
+resource "aws_lambda_function" "discord" {
+  function_name    = local.discord_function_name
+  role             = aws_iam_role.discord.arn
+  runtime          = "nodejs22.x"
+  handler          = "index.handler"
+  filename         = data.archive_file.discord_placeholder.output_path
+  source_code_hash = data.archive_file.discord_placeholder.output_base64sha256
+  architectures    = ["arm64"]
+  memory_size      = 256
+  timeout          = 5
+
+  environment {
+    variables = {
+      DISCORD_PUBLIC_KEY   = var.discord_public_key
+      DISCORD_WAKE_ROLE_ID = var.discord_wake_role_id
+      GITHUB_WAKE_TOKEN    = var.github_wake_token
+      JAVA_SERVER_HOST     = var.java_server_host
+      JAVA_SERVER_PORT     = tostring(var.java_server_port)
+      HCLOUD_READ_TOKEN    = var.hcloud_read_token
+      GAME_SERVER_NAME     = "zendcraft-classic"
+    }
+  }
+
+  lifecycle {
+    ignore_changes = [filename, source_code_hash]
+  }
+
+  depends_on = [aws_cloudwatch_log_group.discord, aws_iam_role_policy_attachment.discord_logs]
+}
+
+resource "aws_lambda_function_url" "discord" {
+  function_name      = aws_lambda_function.discord.function_name
+  authorization_type = "NONE"
+}
+
+# Since October 2025 an open function URL needs both permissions.
+resource "aws_lambda_permission" "discord_url_public" {
+  statement_id           = "AllowPublicFunctionUrl"
+  action                 = "lambda:InvokeFunctionUrl"
+  function_name          = aws_lambda_function.discord.function_name
+  principal              = "*"
+  function_url_auth_type = "NONE"
+}
+
+resource "aws_lambda_permission" "discord_invoke_public" {
+  statement_id             = "AllowPublicInvokeViaFunctionUrl"
+  action                   = "lambda:InvokeFunction"
+  function_name            = aws_lambda_function.discord.function_name
+  principal                = "*"
+  invoked_via_function_url = true
+}

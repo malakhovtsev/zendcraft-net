@@ -22,6 +22,7 @@ data "aws_cloudfront_origin_request_policy" "all_viewer_except_host" {
 locals {
   s3_origin_id      = "site"
   backend_origin_id = "backend"
+  discord_origin_id = "discord"
 }
 
 resource "aws_cloudfront_distribution" "site" {
@@ -43,6 +44,20 @@ resource "aws_cloudfront_distribution" "site" {
     origin_access_control_id = aws_cloudfront_origin_access_control.frontend.id
   }
 
+  # The Discord bot's function URL: open, the function checks Discord's
+  # signature itself (see discord.tf).
+  origin {
+    origin_id   = local.discord_origin_id
+    domain_name = trimsuffix(trimprefix(aws_lambda_function_url.discord.function_url, "https://"), "/")
+
+    custom_origin_config {
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = "https-only"
+      origin_ssl_protocols   = ["TLSv1.2"]
+    }
+  }
+
   # The API function URL. Origin Access Control signs every request, and the
   # URL rejects anything unsigned.
   origin {
@@ -59,6 +74,18 @@ resource "aws_cloudfront_distribution" "site" {
   }
 
   # Live server status, so never cached.
+  # Discord's interactions, to the bot function. Never cached; all headers
+  # pass through because the signature check needs them.
+  ordered_cache_behavior {
+    path_pattern             = "/api/discord/*"
+    target_origin_id         = local.discord_origin_id
+    viewer_protocol_policy   = "https-only"
+    allowed_methods          = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]
+    cached_methods           = ["GET", "HEAD"]
+    cache_policy_id          = data.aws_cloudfront_cache_policy.caching_disabled.id
+    origin_request_policy_id = data.aws_cloudfront_origin_request_policy.all_viewer_except_host.id
+  }
+
   ordered_cache_behavior {
     path_pattern             = "/api/*"
     target_origin_id         = local.backend_origin_id

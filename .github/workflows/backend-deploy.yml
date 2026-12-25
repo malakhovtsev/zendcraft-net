@@ -21,6 +21,7 @@ env:
   DEPLOY_ROLE_ARN: arn:aws:iam::476287788555:role/zendcraft-github-deploy
   IMAGE_REPOSITORY: zendcraft-api
   FUNCTION_NAME: zendcraft-api
+  DISCORD_FUNCTION_NAME: zendcraft-discord
 
 jobs:
   deploy:
@@ -33,6 +34,30 @@ jobs:
         with:
           role-to-assume: ${{ env.DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      # The Discord bot is a separate, plain Node function (see infra/discord.tf).
+      - name: Deploy the Discord bot
+        working-directory: backend
+        run: |
+          npm ci
+          npm run build:discord
+          (cd dist-discord && zip -q ../discord.zip index.js)
+          aws lambda update-function-code \
+            --function-name "$DISCORD_FUNCTION_NAME" \
+            --zip-file fileb://discord.zip \
+            --query LastUpdateStatus --output text
+          aws lambda wait function-updated-v2 --function-name "$DISCORD_FUNCTION_NAME"
+
+          # Unsigned requests must be turned away.
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST --max-time 15 \
+            https://zendcraft.net/api/discord/interactions -d '{"type":1}')
+          test "$code" = 401
 
       - id: ecr
         uses: aws-actions/amazon-ecr-login@v2
