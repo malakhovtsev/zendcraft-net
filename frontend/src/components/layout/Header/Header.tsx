@@ -17,8 +17,8 @@ export default function Header() {
   const backgroundImages: Record<string, string> = {
     '/': 'url("/images/header/home.webp")',
     '/bedrock': 'url("/images/header/bedrock.webp")',
-    '/java-og': 'url("/images/header/java-og.webp")',
-    '/java': 'url("/images/header/java-creative.webp")',
+    '/classic': 'url("/images/header/java-og.webp")',
+    '/creative': 'url("/images/header/java-creative.webp")',
   };
 
   const backgroundImage = backgroundImages[cleanPathname] || backgroundImages['/'];
@@ -56,14 +56,14 @@ export default function Header() {
 
         <nav className={styles.nav}>
           <Link
-            href="/java-og"
-            className={`${styles.navLink} ${cleanPathname === '/java-og' ? styles.navLinkActive : ''}`}
+            href="/classic"
+            className={`${styles.navLink} ${cleanPathname === '/classic' ? styles.navLinkActive : ''}`}
           >
             Classic
           </Link>
           <Link
-            href="/java"
-            className={`${styles.navLink} ${cleanPathname === '/java' ? styles.navLinkActive : ''}`}
+            href="/creative"
+            className={`${styles.navLink} ${cleanPathname === '/creative' ? styles.navLinkActive : ''}`}
           >
             Creative
           </Link>
