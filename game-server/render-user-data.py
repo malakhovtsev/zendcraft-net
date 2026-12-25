@@ -34,6 +34,7 @@ SETTINGS = {
 OPTIONAL_SETTINGS = {
     "DISCORD_WEBHOOK_URL": "DISCORD_WEBHOOK_URL",  # wake/sleep announcements
     "GAME_EVENTS_TOKEN": "GAME_EVENTS_TOKEN",  # play events for the site
+    "SITE_BUCKET": "SITE_BUCKET",  # live player positions for the site's map
 }
 
 # Keeps Minecraft (and anything that takes it over) away from the metadata

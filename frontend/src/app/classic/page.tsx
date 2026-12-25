@@ -104,9 +104,13 @@ export default function ClassicPage() {
 
       <br />
       <h3>World Map</h3>
-      <p>Everywhere explored so far, redrawn from the latest backup. Heads mark where players last were.</p>
+      <p>Everywhere explored so far, redrawn after every session. While the server is online, heads show where players are.</p>
       <br />
-      <WorldMap tilesUrl="/map-tiles/java-1.5.2" />
+      <WorldMap
+        tilesUrl="/map-tiles/java-1.5.2"
+        liveUrl="/live/java-1.5.2.json"
+        live={!loading && status?.state === 'online'}
+      />
     </main>
   );
 }

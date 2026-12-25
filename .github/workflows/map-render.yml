@@ -67,11 +67,10 @@ jobs:
         run: |
           pip install -q -r map/requirements.txt
           mkdir -p "$RUNNER_TEMP/world"
-          # The overworld, the spawn point, and player files for positions only
-          # (the renderer keeps no names).
+          # Only the overworld and the spawn point: no player files.
           aws s3api get-object --bucket "$BACKUP_BUCKET" --key "$BACKUP_KEY" \
             --version-id "${{ steps.check.outputs.version }}" "$RUNNER_TEMP/world.tar.gz" > /dev/null
-          tar -xzf "$RUNNER_TEMP/world.tar.gz" -C "$RUNNER_TEMP/world" ./world/region ./world/level.dat ./world/players
+          tar -xzf "$RUNNER_TEMP/world.tar.gz" -C "$RUNNER_TEMP/world" ./world/region ./world/level.dat
           python map/render.py "$RUNNER_TEMP/world/world" "$RUNNER_TEMP/tiles" \
             --source "${{ steps.check.outputs.version }}"
 

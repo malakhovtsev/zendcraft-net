@@ -61,6 +61,21 @@ data "aws_iam_policy_document" "game_server_backups" {
   }
 }
 
+# While players are online, the server publishes where they are (no names)
+# for the site's map: one small file, served through CloudFront.
+data "aws_iam_policy_document" "game_server_live_map" {
+  statement {
+    actions   = ["s3:PutObject"]
+    resources = ["${aws_s3_bucket.frontend.arn}/live/java-1.5.2.json"]
+  }
+}
+
+resource "aws_iam_user_policy" "game_server_live_map" {
+  name   = "live-map"
+  user   = aws_iam_user.game_server.name
+  policy = data.aws_iam_policy_document.game_server_live_map.json
+}
+
 resource "aws_iam_user_policy" "game_server_backups" {
   name   = "world-backups"
   user   = aws_iam_user.game_server.name

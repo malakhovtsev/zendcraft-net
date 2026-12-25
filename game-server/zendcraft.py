@@ -7,7 +7,8 @@
   ddns        point the play hostname at this server's public IPv4
   announce-up wait until Minecraft answers, then tell Discord it's up
   agent       follow the Minecraft log and report joins, leaves and stops to
-              the site's API (a service while the server runs)
+              the site's API, and while anyone is online publish where they
+              are (no names) for the site's map (a service while it runs)
   idle-check  run by a timer; puts the server to sleep after IDLE_SECONDS
               without players
   sleep       stop Minecraft, back up, verify, then delete this server
@@ -17,12 +18,15 @@ Settings come from /etc/zendcraft/env (root-only), written by cloud-init.
 
 import base64
 import fcntl
+import gzip
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import socket
+import struct
 import subprocess
 import sys
 import tarfile
@@ -43,6 +47,8 @@ LOCK = Path("/run/zendcraft.lock")  # one backup or sleep at a time
 SERVER_LOG = SERVER_DIR / "server.log"
 LOG_OFFSET = STATE / "log-offset"  # how far into server.log has been reported
 EVENTS_URL = "https://zendcraft.net/api/game-events"
+LIVE_KEY = "live/java-1.5.2.json"  # in SITE_BUCKET, read by the site's map
+LIVE_EVERY = 15  # seconds between looks at the player files (they change at autosave, ~45 s)
 SERVER_ID = "java-1.5.2"
 
 
@@ -258,6 +264,73 @@ def parse_log_line(line):
     return None
 
 
+# --- live positions -----------------------------------------------------------
+
+
+def read_nbt(data):
+    """Just enough NBT to read a player file's position and dimension."""
+    buf = io.BytesIO(data)
+
+    def u(fmt):
+        return struct.unpack(">" + fmt, buf.read(struct.calcsize(fmt)))[0]
+
+    def string():
+        return buf.read(u("H")).decode("utf-8", "replace")
+
+    def payload(tag):
+        sizes = {1: "b", 2: "h", 3: "i", 4: "q", 5: "f", 6: "d"}
+        if tag in sizes:
+            return u(sizes[tag])
+        if tag == 7:
+            return buf.read(u("i"))
+        if tag == 8:
+            return string()
+        if tag == 9:
+            item, n = u("b"), u("i")
+            return [payload(item) for _ in range(n)]
+        if tag == 10:
+            out = {}
+            while (t := u("b")) != 0:
+                name = string()
+                out[name] = payload(t)
+            return out
+        if tag == 11:
+            return [u("i") for _ in range(u("i"))]
+        raise ValueError(f"unknown NBT tag {tag}")
+
+    tag = u("b")
+    string()
+    return payload(tag)
+
+
+def live_positions(online):
+    """Overworld positions of the players online now, as shuffled whole-block
+    [x, z] pairs: where people are, never who."""
+    import random
+
+    spots = []
+    for name in online:
+        path = SERVER_DIR / "world" / "players" / f"{name}.dat"
+        try:
+            data = read_nbt(gzip.decompress(path.read_bytes()))
+        except Exception:  # noqa: BLE001 - not saved yet, or mid-write
+            continue
+        if data.get("Dimension", 0) == 0:
+            spots.append([math.floor(data["Pos"][0]), math.floor(data["Pos"][2])])
+    random.shuffle(spots)
+    return spots
+
+
+def publish_live(spots):
+    s3().put_object(
+        Bucket=env("SITE_BUCKET"),
+        Key=LIVE_KEY,
+        Body=json.dumps({"updatedAt": now_iso(), "players": spots}).encode(),
+        ContentType="application/json",
+        CacheControl="max-age=10",
+    )
+
+
 def now_iso():
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
@@ -294,6 +367,12 @@ def agent():
     offset = int(LOG_OFFSET.read_text()) if LOG_OFFSET.exists() else 0
     pending = []
     retry_at = 0.0
+    # Who's on, from the log as it's read. Live positions are only published
+    # while this isn't empty; when it empties, once more to clear the map.
+    online = set()
+    live = bool(os.environ.get("SITE_BUCKET"))
+    published = None
+    next_live = 0.0
     while True:
         if SERVER_LOG.exists():
             size = SERVER_LOG.stat().st_size
@@ -307,6 +386,13 @@ def agent():
                 end = chunk.rfind(b"\n") + 1
                 lines = chunk[:end].decode("utf-8", "replace").splitlines()
                 pending = [e for e in map(parse_log_line, lines) if e][:100]
+                for e in pending:
+                    if e["type"] == "join":
+                        online.add(e["player"])
+                    elif e["type"] == "leave":
+                        online.discard(e["player"])
+                    else:
+                        online.clear()
                 next_offset = offset + end
                 if not pending:
                     offset = next_offset
@@ -321,6 +407,15 @@ def agent():
             except Exception as e:  # noqa: BLE001 - retried
                 log(f"Reporting events failed ({e}); retrying in 30 s")
                 retry_at = time.time() + 30
+        if live and time.time() >= next_live and (online or published):
+            next_live = time.time() + LIVE_EVERY
+            spots = live_positions(online) if online else []
+            if spots != published:
+                try:
+                    publish_live(spots)
+                    published = spots
+                except Exception as e:  # noqa: BLE001 - tried again next round
+                    log(f"Publishing live positions failed: {e}")
         time.sleep(2)
 
 
@@ -398,6 +493,13 @@ def sleep():
         announce("⚠️ **Classic couldn't back up its world**, so it's staying awake until someone looks at it.")
         subprocess.run(["systemctl", "start", "minecraft.service", "zendcraft-idle.timer", "zendcraft-backup.timer"])
         raise
+
+    # Clear the live map: nobody's on a server that's about to disappear.
+    if os.environ.get("SITE_BUCKET"):
+        try:
+            publish_live([])
+        except Exception as e:  # noqa: BLE001 - not worth staying awake for
+            log(f"Couldn't clear live positions: {e}")
 
     # Whoever was still on has left. The agent usually reports Minecraft's
     # own "Stopping server" line, but the server is about to disappear.
