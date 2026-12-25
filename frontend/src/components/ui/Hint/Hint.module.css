@@ -6,8 +6,10 @@
   outline: none;
 }
 
-.underline {
-  text-decoration: underline dotted;
+/* On the child itself, so the dots take its colour (an underline drawn by
+   the wrapper would use the wrapper's colour instead). */
+.underline > * {
+  text-decoration: underline dotted currentColor;
   text-underline-offset: 4px;
   text-decoration-thickness: 2px;
 }
