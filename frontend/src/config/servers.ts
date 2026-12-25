@@ -21,7 +21,11 @@ export interface ServerConfig {
   headerImage: string
   region: { name: string; flag: FlagCode }
   status: StatusSource
-  details: [label: string, value: string][] // e.g. Version, Difficulty
+  // e.g. Version, Difficulty. For a server with `info`, the values it last
+  // published replace these, which are only fallbacks.
+  details: [label: string, value: string][]
+  // What the game server publishes about itself on each wake
+  info?: string
   joinOnDiscord?: boolean
   // World map tiles and live player positions, if the world has a map
   map?: { tiles: string; live: string }
@@ -48,6 +52,7 @@ export const servers: ServerConfig[] = [
       ['Version', '1.5.2'],
       ['Difficulty', 'NORMAL'],
     ],
+    info: '/info/java-1.5.2.json',
     joinOnDiscord: true,
     map: { tiles: '/map-tiles/java-1.5.2', live: '/live/java-1.5.2.json' },
   },

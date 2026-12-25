@@ -55,7 +55,7 @@ jobs:
             --cache-control "public, max-age=31536000, immutable"
 
       # Everything else (HTML, images) must be revalidated so visitors get the new pages.
-      # map-tiles/ belongs to the map workflow and live/ to the game server,
+      # map-tiles/ belongs to the map workflow, live/ and info/ to the game server,
       # so --delete leaves them alone.
       - name: Upload pages
         run: |
@@ -63,6 +63,7 @@ jobs:
             --exclude "_next/static/*" \
             --exclude "map-tiles/*" \
             --exclude "live/*" \
+            --exclude "info/*" \
             --cache-control "no-cache"
 
       - name: Invalidate CloudFront cache

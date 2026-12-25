@@ -48,6 +48,7 @@ SERVER_LOG = SERVER_DIR / "server.log"
 LOG_OFFSET = STATE / "log-offset"  # how far into server.log has been reported
 EVENTS_URL = "https://zendcraft.net/api/game-events"
 LIVE_KEY = "live/java-1.5.2.json"  # in SITE_BUCKET, read by the site's map
+INFO_KEY = "info/java-1.5.2.json"  # in SITE_BUCKET: version, difficulty... for the site
 LIVE_EVERY = 15  # seconds between looks at the player files (they change at autosave, ~45 s)
 SERVER_ID = "java-1.5.2"
 
@@ -321,6 +322,63 @@ def live_positions(online):
     return spots
 
 
+# --- server info -------------------------------------------------------------
+
+DIFFICULTIES = {"0": "PEACEFUL", "1": "EASY", "2": "NORMAL", "3": "HARD"}
+GAME_MODES = {"0": "SURVIVAL", "1": "CREATIVE", "2": "ADVENTURE", "3": "SPECTATOR"}
+
+
+def read_properties():
+    props = {}
+    for line in (SERVER_DIR / "server.properties").read_text().splitlines():
+        if "=" in line and not line.lstrip().startswith("#"):
+            key, value = line.split("=", 1)
+            props[key.strip()] = value.strip()
+    return props
+
+
+def server_version(port):
+    """The version string the server answers the server list ping with."""
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
+        sock.sendall(b"\xfe\x01")
+        data = b""
+        while chunk := sock.recv(1024):
+            data += chunk
+    fields = data[3:].decode("utf-16-be").split("\x00")
+    if fields[0] != "\xa71":
+        raise RuntimeError("server list ping without a version")
+    return fields[2]
+
+
+def server_info(port):
+    """What the site shows about this server, read from the server itself:
+    the version it reports, and difficulty and game mode from its settings
+    (newer versions write names, older ones numbers). Mods, if any."""
+    props = read_properties()
+    difficulty = props.get("difficulty", "")
+    game_mode = props.get("gamemode", "")
+    info = {
+        "updatedAt": now_iso(),
+        "version": server_version(port),
+        "difficulty": DIFFICULTIES.get(difficulty, difficulty.upper()),
+        "gameMode": GAME_MODES.get(game_mode, game_mode.upper()),
+    }
+    mods = sorted(p.stem for p in (SERVER_DIR / "mods").glob("*.jar")) if (SERVER_DIR / "mods").is_dir() else []
+    if mods:
+        info["mods"] = mods
+    return info
+
+
+def publish_info(info):
+    s3().put_object(
+        Bucket=env("SITE_BUCKET"),
+        Key=INFO_KEY,
+        Body=json.dumps(info).encode(),
+        ContentType="application/json",
+        CacheControl="max-age=60",
+    )
+
+
 def publish_live(spots):
     s3().put_object(
         Bucket=env("SITE_BUCKET"),
@@ -373,6 +431,11 @@ def agent():
     live = bool(os.environ.get("SITE_BUCKET"))
     published = None
     next_live = 0.0
+    # Published once per wake, when Minecraft first answers; stays while
+    # it sleeps, so the site always has the last real values.
+    info_done = not live
+    next_info = 0.0
+    info_tries = 0
     while True:
         if SERVER_LOG.exists():
             size = SERVER_LOG.stat().st_size
@@ -407,6 +470,16 @@ def agent():
             except Exception as e:  # noqa: BLE001 - retried
                 log(f"Reporting events failed ({e}); retrying in 30 s")
                 retry_at = time.time() + 30
+        if not info_done and time.time() >= next_info:
+            next_info = time.time() + 30
+            info_tries += 1
+            info_done = info_tries >= 20  # 10 minutes is long enough to start
+            try:
+                publish_info(server_info(int(os.environ.get("GAME_PORT", "21337"))))
+                info_done = True
+                log("Published server info")
+            except Exception as e:  # noqa: BLE001 - Minecraft still starting; tried again
+                log(f"Server info not published yet: {e}" + ("; giving up" if info_done else ""))
         if live and time.time() >= next_live and (online or published):
             next_live = time.time() + LIVE_EVERY
             spots = live_positions(online) if online else []

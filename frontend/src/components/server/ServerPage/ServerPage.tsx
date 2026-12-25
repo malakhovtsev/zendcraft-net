@@ -66,6 +66,34 @@ function useLiveStatus(api: string | null) {
   return { status, loading };
 }
 
+// What a game server publishes about itself on each wake.
+interface ServerInfo {
+  version?: string
+  difficulty?: string
+  gameMode?: string
+  mods?: string[]
+}
+
+// The config's details, with the values the server last published.
+function useDetails(server: ServerConfig) {
+  const [info, setInfo] = useState<ServerInfo | null>(null);
+  useEffect(() => {
+    if (!server.info) return;
+    fetch(server.info)
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setInfo)
+      .catch(() => {}); // keep the fallbacks
+  }, [server.info]);
+
+  const published: Record<string, string | undefined> = {
+    Version: info?.version,
+    Difficulty: info?.difficulty,
+    'Game mode': info?.gameMode,
+  };
+  const details = server.details.map(([label, value]): [string, string] => [label, published[label] || value]);
+  return { details, mods: info?.mods ?? [] };
+}
+
 export default function ServerPage({ server }: { server: ServerConfig }) {
   const live = server.status.kind === 'live' ? server.status : null;
   const { status: liveStatus, loading } = useLiveStatus(live?.api ?? null);
@@ -79,6 +107,7 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
         ? { online: false, paused: true, playerCount: 0, pausedReason: server.status.reason }
         : liveStatus;
   const RegionFlag = Flag[server.region.flag];
+  const { details, mods } = useDetails(server);
 
   return (
     <main className={styles.main}>
@@ -109,11 +138,19 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
       <p>
         Region: <b>{server.region.name}</b> <RegionFlag />
       </p>
-      {server.details.map(([label, value]) => (
+      {details.map(([label, value]) => (
         <p key={label}>
           {label}: <b>{value}</b>
         </p>
       ))}
+      {mods.length > 0 && (
+        <p>
+          Mods:{' '}
+          <Hint text={mods.join(', ')}>
+            <b>{mods.length}</b>
+          </Hint>
+        </p>
+      )}
       <br />
 
       {server.joinOnDiscord && (
