@@ -53,6 +53,21 @@ resource "aws_iam_role_policy_attachment" "discord_logs" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
+# The function answers Discord at once and finishes the command by invoking
+# itself in the background.
+data "aws_iam_policy_document" "discord_self_invoke" {
+  statement {
+    actions   = ["lambda:InvokeFunction"]
+    resources = ["arn:aws:lambda:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:function:${local.discord_function_name}"]
+  }
+}
+
+resource "aws_iam_role_policy" "discord_self_invoke" {
+  name   = "self-invoke"
+  role   = aws_iam_role.discord.id
+  policy = data.aws_iam_policy_document.discord_self_invoke.json
+}
+
 resource "aws_cloudwatch_log_group" "discord" {
   name              = "/aws/lambda/${local.discord_function_name}"
   retention_in_days = 14
@@ -67,7 +82,9 @@ resource "aws_lambda_function" "discord" {
   source_code_hash = data.archive_file.discord_placeholder.output_base64sha256
   architectures    = ["arm64"]
   memory_size      = 256
-  timeout          = 5
+  # The first answer is instant; the background follow-up asks Hetzner, pings
+  # the server and starts the workflow.
+  timeout = 15
 
   environment {
     variables = {

@@ -10,13 +10,15 @@ export const COMMANDS = [
 
 export interface Interaction {
   type: number;
+  application_id: string;
+  token: string; // lets us edit the reply for 15 minutes, no bot token needed
   data?: { name: string };
   member?: { roles: string[]; user?: { id: string } };
 }
 
 export interface Reply {
-  type: 4; // CHANNEL_MESSAGE_WITH_SOURCE
-  data: { content: string; flags?: number };
+  type: 4 | 5; // 4: the answer itself, 5: "thinking...", the answer follows
+  data: { content?: string; flags?: number };
 }
 
 const EPHEMERAL = 64; // only the person who ran the command sees it
@@ -33,11 +35,8 @@ export const wakeConfig = {
   workflow: process.env.WAKE_WORKFLOW || 'game-server-wake.yml',
 };
 
-// Discord allows 3 s for an answer, cold start included.
-const FAST = { hetznerTimeoutMs: 1500, pingTimeoutMs: 1500 };
-
 async function status(): Promise<Reply> {
-  const { state, ping } = await getServerStatus(FAST);
+  const { state, ping } = await getServerStatus();
   switch (state) {
     case 'online': {
       const players = ping!.playersOnline;
@@ -54,14 +53,7 @@ async function status(): Promise<Reply> {
 }
 
 async function wakeUp(interaction: Interaction): Promise<Reply> {
-  if (!wakeConfig.roleId || !wakeConfig.githubToken) {
-    return say('Waking up from Discord isn\'t set up yet.', true);
-  }
-  if (!interaction.member?.roles.includes(wakeConfig.roleId)) {
-    return say('Only whitelisted players can wake the server up.', true);
-  }
-
-  const server = await findServer(gameServer.hetznerToken, gameServer.name, 1500);
+  const server = await findServer(gameServer.hetznerToken, gameServer.name);
   if (server) {
     return say('The server is already awake (or waking up). Check `/status`.', true);
   }
@@ -85,6 +77,26 @@ async function wakeUp(interaction: Interaction): Promise<Reply> {
   return say('☀️ **Waking up!** Ready in a couple of minutes at the usual address. Check `/status`.');
 }
 
+// Checks that need no network, answered right away (privately). Returns null
+// when the command should go on to the slow part.
+export function quickReply(interaction: Interaction): Reply | null {
+  switch (interaction.data?.name) {
+    case 'status':
+      return null;
+    case 'wake-up':
+      if (!wakeConfig.roleId || !wakeConfig.githubToken) {
+        return say('Waking up from Discord isn\'t set up yet.', true);
+      }
+      if (!interaction.member?.roles.includes(wakeConfig.roleId)) {
+        return say('Only players with the Classic role can wake the server up.', true);
+      }
+      return null;
+    default:
+      return say('Unknown command.', true);
+  }
+}
+
+// The slow part: asks Hetzner, pings the server, starts the workflow.
 export async function handleCommand(interaction: Interaction): Promise<Reply> {
   switch (interaction.data?.name) {
     case 'status':

@@ -4,6 +4,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   getServerStatus: vi.fn(),
   findServer: vi.fn(),
+  lambdaSend: vi.fn(),
+}));
+
+vi.mock('@aws-sdk/client-lambda', () => ({
+  LambdaClient: class {
+    send = mocks.lambdaSend;
+  },
+  InvokeCommand: class {
+    constructor(public input: { Payload: string; InvocationType: string }) {}
+  },
 }));
 
 vi.mock('../src/config', () => ({
@@ -30,13 +40,37 @@ function signed(body: unknown, key = privateKey) {
   return { headers: { 'x-signature-ed25519': signature, 'x-signature-timestamp': timestamp }, body: raw };
 }
 
-const command = (name: string, roles: string[] = []) => ({ type: 2, data: { name }, member: { roles } });
+const command = (name: string, roles: string[] = []) => ({
+  type: 2,
+  application_id: 'app-1',
+  token: 'interaction-token',
+  data: { name },
+  member: { roles },
+});
 const content = (res: { body: string }) => JSON.parse(res.body).data.content as string;
+
+// Runs a command the way production does: the first answer, then the
+// background follow-up, whose edit to the reply is returned.
+async function run(cmd: ReturnType<typeof command>, githubStatus = 204) {
+  const first = JSON.parse((await handler(signed(cmd)))!.body);
+  if (first.type !== 5) return { first, edit: null, fetchSpy: null };
+
+  const event = JSON.parse(mocks.lambdaSend.mock.calls[0][0].input.Payload);
+  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) =>
+    String(url).startsWith('https://api.github.com')
+      ? new Response(githubStatus === 204 ? null : 'nope', { status: githubStatus })
+      : new Response('{}', { status: 200 }),
+  );
+  await handler(event);
+  const editCall = fetchSpy.mock.calls.find(([url]) => String(url).includes('/webhooks/'))!;
+  return { first, edit: { url: String(editCall[0]), content: JSON.parse(editCall[1]!.body as string).content as string }, fetchSpy };
+}
 
 beforeEach(() => {
   vi.restoreAllMocks();
   mocks.getServerStatus.mockReset();
   mocks.findServer.mockReset();
+  mocks.lambdaSend.mockReset().mockResolvedValue({});
   Object.assign(wakeConfig, { roleId: 'role-whitelisted', githubToken: 'gh-token' });
 });
 
@@ -64,48 +98,56 @@ describe('signature check', () => {
 });
 
 describe('/status', () => {
-  it('reports players when online', async () => {
+  it('answers "thinking" at once, then edits in players', async () => {
     mocks.getServerStatus.mockResolvedValue({
       state: 'online',
       ping: { motd: '§aZendCraft', playersOnline: 2, playersMax: 20 },
     });
-    expect(content(await handler(signed(command('status'))))).toBe('🟢 **Online**: ZendCraft, 2/20 playing.');
+    const { first, edit } = await run(command('status'));
+    expect(first).toEqual({ type: 5 });
+    expect(mocks.lambdaSend.mock.calls[0][0].input.InvocationType).toBe('Event');
+    expect(edit!.url).toBe('https://discord.com/api/v10/webhooks/app-1/interaction-token/messages/@original');
+    expect(edit!.content).toBe('🟢 **Online**: ZendCraft, 2/20 playing.');
   });
 
   it('points at /wake-up when sleeping', async () => {
     mocks.getServerStatus.mockResolvedValue({ state: 'sleeping' });
-    expect(content(await handler(signed(command('status'))))).toContain('/wake-up');
+    expect((await run(command('status'))).edit!.content).toContain('/wake-up');
+  });
+
+  it('still edits the reply when the check throws', async () => {
+    mocks.getServerStatus.mockRejectedValue(new Error('boom'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await run(command('status'))).edit!.content).toContain('went wrong');
   });
 });
 
 describe('/wake-up', () => {
-  it('refuses members without the role, privately', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch');
-    const body = JSON.parse((await handler(signed(command('wake-up', ['someone-else'])))).body);
-    expect(body.data.flags).toBe(64);
-    expect(fetchSpy).not.toHaveBeenCalled();
+  it('refuses members without the role, privately and at once', async () => {
+    const { first } = await run(command('wake-up', ['someone-else']));
+    expect(first.data.flags).toBe(64);
+    expect(mocks.lambdaSend).not.toHaveBeenCalled();
   });
 
   it('does nothing when the server already exists', async () => {
     mocks.findServer.mockResolvedValue({ status: 'running', created: new Date() });
-    const fetchSpy = vi.spyOn(globalThis, 'fetch');
-    expect(content(await handler(signed(command('wake-up', ['role-whitelisted']))))).toContain('already awake');
-    expect(fetchSpy).not.toHaveBeenCalled();
+    const { edit, fetchSpy } = await run(command('wake-up', ['role-whitelisted']));
+    expect(edit!.content).toContain('already awake');
+    expect(fetchSpy!.mock.calls.some(([url]) => String(url).includes('github'))).toBe(false);
   });
 
   it('starts the wake workflow on main', async () => {
     mocks.findServer.mockResolvedValue(null);
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }));
-    expect(content(await handler(signed(command('wake-up', ['role-whitelisted']))))).toContain('Waking up!');
-    const [url, init] = fetchSpy.mock.calls[0];
+    const { edit, fetchSpy } = await run(command('wake-up', ['role-whitelisted']));
+    expect(edit!.content).toContain('Waking up!');
+    const [url, init] = fetchSpy!.mock.calls.find(([u]) => String(u).includes('github'))!;
     expect(url).toBe('https://api.github.com/repos/malakhovtsev/zendcraft-net/actions/workflows/game-server-wake.yml/dispatches');
     expect(JSON.parse(init!.body as string)).toEqual({ ref: 'main' });
   });
 
   it('says so when GitHub refuses', async () => {
     mocks.findServer.mockResolvedValue(null);
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('nope', { status: 403 }));
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect(content(await handler(signed(command('wake-up', ['role-whitelisted']))))).toContain("Couldn't start");
+    expect((await run(command('wake-up', ['role-whitelisted']), 403)).edit!.content).toContain("Couldn't start");
   });
 });
