@@ -8,9 +8,12 @@ import styles from './WorldMap.module.css'
 interface MapMeta {
   spawn: [number, number]
   origin: [number, number] // block X/Z of the map's top-left corner
-  size: number // blocks per side
+  width: number // blocks
+  height: number
+  explored: [number, number, number, number] // x0, z0, x1, z1 of the drawn land
   maxZoom: number // the zoom where 1 pixel = 1 block
   tileSize: number
+  players?: [number, number][] // where players last were; nobody named
   renderedAt?: string
 }
 
@@ -46,15 +49,22 @@ const WorldMap = ({ tilesUrl }: WorldMapProps) => {
       const scale = 2 ** meta.maxZoom
       const toLatLng = (x: number, z: number) =>
         L.latLng(-(z - meta.origin[1]) / scale, (x - meta.origin[0]) / scale)
-      const bounds = L.latLngBounds(toLatLng(meta.origin[0], meta.origin[1] + meta.size), toLatLng(meta.origin[0] + meta.size, meta.origin[1]))
+      const [ex0, ez0, ex1, ez1] = meta.explored
+      const land = L.latLngBounds(toLatLng(ex0, ez1), toLatLng(ex1, ez0))
+      const bounds = L.latLngBounds(
+        toLatLng(meta.origin[0], meta.origin[1] + meta.height),
+        toLatLng(meta.origin[0] + meta.width, meta.origin[1]),
+      )
 
       map = L.map(container.current, {
         crs: L.CRS.Simple,
         minZoom: 0,
         maxZoom: meta.maxZoom + 2,
-        maxBounds: bounds.pad(0.25),
+        maxBounds: land.pad(0.3),
+        scrollWheelZoom: false, // the page scrolls past it; zoom with the buttons or pinch
         attributionControl: false,
-        zoomSnap: 1,
+        zoomSnap: 0.25, // so the explored land can fill the frame
+        zoomDelta: 1,
       })
       L.tileLayer(`${tilesUrl}/{z}/{x}/{y}.png`, {
         tileSize: meta.tileSize,
@@ -75,7 +85,14 @@ const WorldMap = ({ tilesUrl }: WorldMapProps) => {
         .bindTooltip('Spawn', { direction: 'top', offset: [0, -6] })
         .addTo(map)
 
-      map.setView(toLatLng(meta.spawn[0], meta.spawn[1]), meta.maxZoom - 1)
+      const head = L.icon({ iconUrl: '/images/map/head.svg', iconSize: [16, 16], className: styles.head })
+      for (const [x, z] of meta.players ?? []) {
+        L.marker(toLatLng(x + 0.5, z + 0.5), { icon: head, keyboard: false })
+          .bindTooltip('A player was last here', { direction: 'top', offset: [0, -8] })
+          .addTo(map)
+      }
+
+      map.fitBounds(land)
       map.on('mousemove', (e) => {
         setCursor([
           Math.floor(e.latlng.lng * scale + meta.origin[0]),

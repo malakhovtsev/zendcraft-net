@@ -1,9 +1,9 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import Link from 'next/link';
 import Flag from '@/components/server/Flag/Flag';
 import Hint from '@/components/ui/Hint/Hint';
+import WorldMap from '@/components/map/WorldMap/WorldMap';
 import ServerStatus, { ServerStatusData } from '@/components/server/ServerStatus/ServerStatus';
 import styles from '../serverPage.module.css';
 
@@ -89,9 +89,6 @@ export default function ClassicPage() {
       </p>
       <p>Version: <b>1.5.2</b></p>
       <p>Difficulty: <b>NORMAL</b></p>
-      <p>
-        <Link href="/classic/map">World map</Link>
-      </p>
 
       <br />
 
@@ -104,6 +101,12 @@ export default function ClassicPage() {
           </a>
         </strong>
       </p>
+
+      <br />
+      <h3>World Map</h3>
+      <p>Everywhere explored so far, redrawn from the latest backup. Heads mark where players last were.</p>
+      <br />
+      <WorldMap tilesUrl="/map-tiles/java-1.5.2" />
     </main>
   );
 }
