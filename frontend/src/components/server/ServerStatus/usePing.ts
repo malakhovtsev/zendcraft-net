@@ -50,11 +50,14 @@ export function usePing(url: string | undefined, enabled: boolean, testValue?: n
   return ping
 }
 
-// The in-game server list's thresholds.
-export function signalBars(ms: number): number {
-  if (ms < 150) return 5
-  if (ms < 300) return 4
-  if (ms < 600) return 3
-  if (ms < 1000) return 2
-  return 1
+// Stricter than the in-game server list (which calls anything under 150 ms
+// perfect): green is smooth, yellow is playable with some lag, red is laggy.
+export type Signal = { bars: number; level: 'good' | 'fair' | 'poor' }
+
+export function signal(ms: number): Signal {
+  if (ms < 60) return { bars: 5, level: 'good' }
+  if (ms < 100) return { bars: 4, level: 'good' }
+  if (ms < 150) return { bars: 3, level: 'fair' }
+  if (ms < 200) return { bars: 2, level: 'fair' }
+  return { bars: 1, level: 'poor' }
 }
