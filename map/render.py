@@ -4,8 +4,8 @@ cut into Leaflet tiles.
 
   render.py WORLD_DIR OUT_DIR [--radius BLOCKS]
 
-Only an area around spawn is drawn, and nothing about players is read, so the
-map shows the land without giving away bases far out or anyone's position.
+Draws every explored chunk (or only a radius around spawn), plus where each
+player last was, without saying who: no names, shuffled, whole blocks.
 
 Region files hold 32x32 chunks; each chunk has a height map (the first block
 from the top that lets no sky light through) and 16-block sections of block
@@ -226,56 +226,128 @@ def chunk_top(level, skip):
     return ids, heights, depth
 
 
+def chunk_bounds(world, radius, spawn):
+    """Block bounds (x0, z0, x1, z1) of every generated chunk, optionally
+    limited to a radius around spawn. Reads only region headers."""
+    xs, zs = [], []
+    for path in (world / "region").glob("r.*.*.mca"):
+        rx, rz = map(int, path.name.split(".")[1:3])
+        header = path.read_bytes()[:4096]
+        for i in range(1024):
+            if header[i * 4 : i * 4 + 4] != b"\0\0\0\0":
+                xs.append(rx * 32 + i % 32)
+                zs.append(rz * 32 + i // 32)
+    if not xs:
+        raise SystemExit("no chunks in this world")
+    x0, x1 = min(xs) * 16, (max(xs) + 1) * 16
+    z0, z1 = min(zs) * 16, (max(zs) + 1) * 16
+    if radius:
+        x0, x1 = max(x0, spawn[0] - radius), min(x1, spawn[0] + radius)
+        z0, z1 = max(z0, spawn[1] - radius), min(z1, spawn[1] + radius)
+    return x0, z0, x1, z1
+
+
+def player_spots(world, x0, z0, width, height):
+    """Where players last were in the overworld, without who: shuffled, whole
+    blocks, only inside the map."""
+    import random
+
+    spots = []
+    for path in (world / "players").glob("*.dat"):
+        try:
+            data = read_nbt(gzip.decompress(path.read_bytes()))
+        except Exception:  # noqa: BLE001 - a broken file is skipped
+            continue
+        if data.get("Dimension", 0) != 0:
+            continue
+        x, _, z = (math.floor(v) for v in data["Pos"])
+        if x0 <= x < x0 + width and z0 <= z < z0 + height:
+            spots.append([x, z])
+    random.shuffle(spots)
+    return spots
+
+
 def render(world, radius):
     level = read_nbt(gzip.decompress((world / "level.dat").read_bytes()))["Data"]
-    spawn_x, spawn_z = level["SpawnX"], level["SpawnZ"]
-    # The area is snapped to whole tiles at full zoom.
-    half = math.ceil(radius / TILE) * TILE
-    x0, z0 = (spawn_x // TILE) * TILE - half, (spawn_z // TILE) * TILE - half
-    size = 2 * half
+    spawn = (level["SpawnX"], level["SpawnZ"])
+    bx0, bz0, bx1, bz1 = chunk_bounds(world, radius, spawn)
+
+    # Tiles at full zoom are 256 blocks; zoomed all the way out the whole map
+    # fits in about one tile. The canvas is padded to whole tiles at every zoom.
+    span = max(bx1 - bx0, bz1 - bz0)
+    max_zoom = max(0, math.ceil(math.log2(span / TILE)))
+    step = TILE * 2 ** max_zoom  # canvas size must divide into whole tiles at zoom 0
+    x0 = math.floor(bx0 / TILE) * TILE
+    z0 = math.floor(bz0 / TILE) * TILE
+    width = math.ceil((bx1 - x0) / step) * step
+    height = math.ceil((bz1 - z0) / step) * step
 
     palette, skip = build_palette()
-    ids = np.zeros((size, size), dtype=np.uint16)
-    heights = np.zeros((size, size), dtype=np.int16)
-    depth = np.zeros((size, size), dtype=np.int16)
-    known = np.zeros((size, size), dtype=bool)
+    palette = palette.astype(np.uint8)
+    ids = np.zeros((height, width), dtype=np.uint16)
+    heights = np.zeros((height, width), dtype=np.int16)
+    depth = np.zeros((height, width), dtype=np.int16)
+    known = np.zeros((height, width), dtype=bool)
 
     for path in sorted((world / "region").glob("r.*.*.mca")):
         rx, rz = map(int, path.name.split(".")[1:3])
-        if rx * 512 + 512 <= x0 or rx * 512 >= x0 + size or rz * 512 + 512 <= z0 or rz * 512 >= z0 + size:
+        if rx * 512 + 512 <= bx0 or rx * 512 >= bx1 or rz * 512 + 512 <= bz0 or rz * 512 >= bz1:
             continue
         for cx, cz, nbt in region_chunks(path):
-            bx, bz = rx * 512 + cx * 16 - x0, rz * 512 + cz * 16 - z0
-            if not (0 <= bx < size and 0 <= bz < size):
+            wx, wz = rx * 512 + cx * 16, rz * 512 + cz * 16
+            if wx + 16 <= bx0 or wx >= bx1 or wz + 16 <= bz0 or wz >= bz1:
                 continue
             result = chunk_top(nbt["Level"], skip)
             if result is None:
                 continue
+            px, pz = wx - x0, wz - z0
             cids, ch, cd = result
-            ids[bz : bz + 16, bx : bx + 16] = cids
-            heights[bz : bz + 16, bx : bx + 16] = ch
-            depth[bz : bz + 16, bx : bx + 16] = cd
-            known[bz : bz + 16, bx : bx + 16] = True
+            ids[pz : pz + 16, px : px + 16] = cids
+            heights[pz : pz + 16, px : px + 16] = ch
+            depth[pz : pz + 16, px : px + 16] = cd
+            known[pz : pz + 16, px : px + 16] = True
+    if radius:  # chunks straddling the circle's square edge: cut them clean
+        known[:, : max(0, bx0 - x0)] = False
+        known[: max(0, bz0 - z0)] = False
+        known[:, bx1 - x0 :] = False
+        known[bz1 - z0 :] = False
 
-    rgb = palette[ids]
-    # Relief: lighter where the land rises to the north, darker where it falls.
-    north = np.vstack([heights[:1], heights[:-1]])
-    shade = np.clip(1 + (heights - north) * 0.08, 0.7, 1.25)
-    shade = np.where(np.isin(ids, list(WATER)), 1.0, shade)
-    # Deeper water is darker.
-    shade = shade * np.where(np.isin(ids, list(WATER)), np.clip(1.15 - depth * 0.035, 0.7, 1.15), 1.0)
-    rgb = np.clip(rgb * shade[..., None], 0, 255).astype(np.uint8)
-    alpha = np.where(known, 255, 0).astype(np.uint8)
-    image = Image.fromarray(np.dstack([rgb, alpha]), "RGBA")
-    return image, {"spawn": [spawn_x, spawn_z], "origin": [x0, z0], "size": size}
+    # Shade in strips of rows to keep memory down on big worlds.
+    water_ids = np.array(sorted(WATER), dtype=np.uint16)
+    image = np.zeros((height, width, 4), dtype=np.uint8)
+    for r0 in range(0, height, 512):
+        r1 = min(height, r0 + 512)
+        h = heights[r0:r1].astype(np.float32)
+        north = heights[max(0, r0 - 1) : r1 - 1].astype(np.float32)
+        if r0 == 0:
+            north = np.vstack([h[:1], north])
+        is_water = np.isin(ids[r0:r1], water_ids)
+        # Relief: lighter where the land rises to the north, darker where it falls.
+        shade = np.where(is_water, 1.0, np.clip(1 + (h - north) * 0.08, 0.7, 1.25))
+        # Deeper water is darker.
+        shade = shade * np.where(is_water, np.clip(1.15 - depth[r0:r1] * 0.035, 0.7, 1.15), 1.0)
+        rgb = palette[ids[r0:r1]].astype(np.float32) * shade[..., None]
+        image[r0:r1, :, :3] = np.clip(rgb, 0, 255).astype(np.uint8)
+        image[r0:r1, :, 3] = np.where(known[r0:r1], 255, 0)
+
+    meta = {
+        "spawn": list(spawn),
+        "origin": [x0, z0],
+        "width": width,
+        "height": height,
+        "maxZoom": max_zoom,
+        "explored": [bx0, bz0, bx1, bz1],  # block bounds of the drawn land
+        "players": player_spots(world, x0, z0, width, height),
+    }
+    return Image.fromarray(image, "RGBA"), meta
 
 
 def write_tiles(image, out, meta):
     """Leaflet tiles: the top zoom is 1 pixel per block, each zoom out halves it."""
-    max_zoom = int(math.log2(image.width // TILE))
+    max_zoom = meta["maxZoom"]
     for zoom in range(max_zoom, -1, -1):
         scale = 2 ** (max_zoom - zoom)
-        level = image if scale == 1 else image.resize((image.width // scale,) * 2, Image.LANCZOS)
+        level = image if scale == 1 else image.resize((image.width // scale, image.height // scale), Image.LANCZOS)
         for ty in range(level.height // TILE):
             for tx in range(level.width // TILE):
                 tile = level.crop((tx * TILE, ty * TILE, tx * TILE + TILE, ty * TILE + TILE))
@@ -286,7 +358,6 @@ def write_tiles(image, out, meta):
                 tile.save(path, optimize=True)
     meta = {
         **meta,
-        "maxZoom": max_zoom,
         "tileSize": TILE,
         "renderedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
@@ -298,7 +369,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("world", type=Path)
     parser.add_argument("out", type=Path)
-    parser.add_argument("--radius", type=int, default=1024, help="blocks around spawn (default 1024)")
+    parser.add_argument("--radius", type=int, default=0, help="only blocks this far from spawn (default: the whole explored world)")
     parser.add_argument("--preview", type=Path, help="also save the whole map as one PNG")
     parser.add_argument("--source", help="recorded in map.json, e.g. the backup's S3 version")
     args = parser.parse_args()

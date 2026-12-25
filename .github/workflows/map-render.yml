@@ -1,6 +1,6 @@
 name: Render World Map
 
-# Draws the Classic world around spawn from the latest backup and publishes
+# Draws the explored Classic world from the latest backup and publishes
 # the tiles at zendcraft.net/map-tiles/java-1.5.2/. Weekly and on demand; does
 # nothing if the backup hasn't changed since the last render.
 on:
@@ -29,7 +29,6 @@ env:
   SITE_BUCKET: zendcraft-site-476287788555
   TILES_PREFIX: map-tiles/java-1.5.2
   DISTRIBUTION_ID: E1S67IML931NSV
-  RADIUS: '1024'
 
 jobs:
   render:
@@ -67,12 +66,13 @@ jobs:
         run: |
           pip install -q -r map/requirements.txt
           mkdir -p "$RUNNER_TEMP/world"
-          # Only the overworld and spawn point: no player files are read.
+          # The overworld, the spawn point, and player files for positions only
+          # (the renderer keeps no names).
           aws s3api get-object --bucket "$BACKUP_BUCKET" --key "$BACKUP_KEY" \
             --version-id "${{ steps.check.outputs.version }}" "$RUNNER_TEMP/world.tar.gz" > /dev/null
-          tar -xzf "$RUNNER_TEMP/world.tar.gz" -C "$RUNNER_TEMP/world" ./world/region ./world/level.dat
+          tar -xzf "$RUNNER_TEMP/world.tar.gz" -C "$RUNNER_TEMP/world" ./world/region ./world/level.dat ./world/players
           python map/render.py "$RUNNER_TEMP/world/world" "$RUNNER_TEMP/tiles" \
-            --radius "$RADIUS" --source "${{ steps.check.outputs.version }}"
+            --source "${{ steps.check.outputs.version }}"
 
       - name: Publish
         if: steps.check.outputs.skip != 'true'
