@@ -21,7 +21,7 @@ export default function Header() {
     '/java': 'url("/images/header/java-creative.webp")',
   };
 
-  const backgroundImage = backgroundImages[cleanPathname] || 'url("/images/header/logo.png")';
+  const backgroundImage = backgroundImages[cleanPathname] || backgroundImages['/'];
 
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {

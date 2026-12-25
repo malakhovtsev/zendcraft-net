@@ -7,12 +7,12 @@ import styles from '../serverPage.module.css';
 
 // Preview without a real server:
 //   ?test-players-count=3   online with 3 players
-//   ?test-state=sleeping    or waking / offline
+//   ?test-state=sleeping    or waking / offline / unavailable
 function testStatus(): ServerStatusData | null {
   const params = new URLSearchParams(window.location.search);
   const players = params.get('test-players-count');
   const state = params.get('test-state');
-  if (state === 'sleeping' || state === 'waking' || state === 'offline') {
+  if (state === 'sleeping' || state === 'waking' || state === 'offline' || state === 'unavailable') {
     return { state, online: false, playerCount: 0 };
   }
   if (players !== null) {
@@ -29,10 +29,11 @@ export default function JavaOgPage() {
   async function fetchStatus() {
     try {
       const response = await fetch('/api/java-server-status');
-      const data = await response.json();
-      setStatus(data);
+      if (!response.ok) throw new Error(`Status API answered ${response.status}`);
+      setStatus(await response.json());
     } catch {
-      setStatus({ online: false, playerCount: 0 });
+      // The API itself failed; that says nothing about the game server.
+      setStatus({ state: 'unavailable', online: false, playerCount: 0 });
     } finally {
       setLoading(false);
     }
