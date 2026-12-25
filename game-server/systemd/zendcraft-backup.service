@@ -1,0 +1,7 @@
+[Unit]
+Description=Back up the world to S3 while the server runs
+ConditionPathExists=/var/lib/zendcraft/restored
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/zendcraft backup
