@@ -35,7 +35,7 @@ beforeEach(() => {
 const post = (body: unknown, token = 'secret-token') =>
   fetch(base, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    headers: { 'content-type': 'application/json', 'x-game-events-token': token },
     body: JSON.stringify(body),
   });
 

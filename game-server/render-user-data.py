@@ -33,6 +33,7 @@ SETTINGS = {
 # Passed on when set, skipped when not.
 OPTIONAL_SETTINGS = {
     "DISCORD_WEBHOOK_URL": "DISCORD_WEBHOOK_URL",  # wake/sleep announcements
+    "GAME_EVENTS_TOKEN": "GAME_EVENTS_TOKEN",  # play events for the site
 }
 
 # Keeps Minecraft (and anything that takes it over) away from the metadata
@@ -105,7 +106,7 @@ def main():
             "systemctl daemon-reload",
             "systemctl enable --now zendcraft-guard.service",
             "zendcraft restore",
-            "systemctl enable --now minecraft.socket minecraft.service zendcraft-idle.timer zendcraft-backup.timer",
+            "systemctl enable --now minecraft.socket minecraft.service zendcraft-agent.service zendcraft-idle.timer zendcraft-backup.timer",
             "zendcraft ddns",
             "zendcraft announce-up",
         ],

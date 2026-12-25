@@ -79,6 +79,11 @@ jobs:
           echo "::add-mask::$BACKUP_SECRET_ACCESS_KEY"
           export BACKUP_ACCESS_KEY_ID BACKUP_SECRET_ACCESS_KEY
 
+          GAME_EVENTS_TOKEN=$(aws ssm get-parameter --name /zendcraft/game-server/events-token \
+            --with-decryption --query Parameter.Value --output text)
+          echo "::add-mask::$GAME_EVENTS_TOKEN"
+          export GAME_EVENTS_TOKEN
+
           python3 game-server/render-user-data.py > "$RUNNER_TEMP/user-data"
           hcloud server create \
             --name "$SERVER_NAME" \

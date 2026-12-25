@@ -1,0 +1,13 @@
+[Unit]
+Description=Report play events (joins, leaves, stops) from the Minecraft log
+After=network-online.target minecraft.service
+Wants=network-online.target
+ConditionPathExists=/var/lib/zendcraft/restored
+
+[Service]
+ExecStart=/usr/local/bin/zendcraft agent
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

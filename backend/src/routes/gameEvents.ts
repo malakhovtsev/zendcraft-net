@@ -5,7 +5,8 @@ import { applyEvents } from '../sessions/events';
 import { GameEvent } from '../sessions/types';
 
 // The game server's agent reports joins, leaves and stops here. It's the only
-// writer, so it authenticates with a shared token (Bearer).
+// writer, so it authenticates with a shared token. Not in Authorization:
+// CloudFront replaces that header with its own signature on the way here.
 
 const SERVERS = new Set(['java-1.5.2']);
 const PLAYER = /^[A-Za-z0-9_]{1,16}$/;
@@ -13,10 +14,10 @@ const MAX_EVENTS = 100;
 
 const digest = (s: string) => createHash('sha256').update(s).digest();
 
-function authorized(header: string | undefined): boolean {
-  if (!sessions.eventsToken || !header?.startsWith('Bearer ')) return false;
+function authorized(token: string | undefined): boolean {
+  if (!sessions.eventsToken || !token) return false;
   // Equal-length digests, so the comparison takes the same time either way.
-  return timingSafeEqual(digest(header.slice(7)), digest(sessions.eventsToken));
+  return timingSafeEqual(digest(token), digest(sessions.eventsToken));
 }
 
 function validEvent(e: unknown): e is GameEvent {
@@ -32,7 +33,7 @@ function validEvent(e: unknown): e is GameEvent {
 const router = Router();
 
 router.post('/game-events', express.json({ limit: '64kb' }), async (req, res) => {
-  if (!authorized(req.get('authorization'))) return res.status(401).json({ error: 'unauthorized' });
+  if (!authorized(req.get('x-game-events-token'))) return res.status(401).json({ error: 'unauthorized' });
 
   const { server, events } = req.body ?? {};
   if (!SERVERS.has(server)) return res.status(400).json({ error: 'unknown server' });
