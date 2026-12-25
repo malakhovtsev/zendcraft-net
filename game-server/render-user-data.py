@@ -30,6 +30,11 @@ SETTINGS = {
     "GAME_PORT": "GAME_PORT",
 }
 
+# Passed on when set, skipped when not.
+OPTIONAL_SETTINGS = {
+    "DISCORD_WEBHOOK_URL": "DISCORD_WEBHOOK_URL",  # wake/sleep announcements
+}
+
 # Keeps Minecraft (and anything that takes it over) away from the metadata
 # service, which serves this user data, secrets included. A separate table so
 # ufw's own rules are left alone.
@@ -73,6 +78,7 @@ def main():
     if missing:
         sys.exit(f"missing environment variables: {', '.join(missing)}")
     env_file = "".join(f"{name}={os.environ[var]}\n" for name, var in SETTINGS.items())
+    env_file += "".join(f"{name}={os.environ[var]}\n" for name, var in OPTIONAL_SETTINGS.items() if os.environ.get(var))
 
     units = sorted((HERE / "systemd").iterdir())
     write_files = [
@@ -101,6 +107,7 @@ def main():
             "zendcraft restore",
             "systemctl enable --now minecraft.socket minecraft.service zendcraft-idle.timer zendcraft-backup.timer",
             "zendcraft ddns",
+            "zendcraft announce-up",
         ],
     }
     # JSON is valid YAML, and needs no YAML library.

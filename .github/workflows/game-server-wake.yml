@@ -64,6 +64,7 @@ jobs:
         if: steps.existing.outputs.awake != 'true'
         env:
           DDNS_PASSWORD: ${{ secrets.NAMECHEAP_DDNS_PASSWORD }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           BACKUP_REGION: ${{ env.AWS_REGION }}
           BACKUP_BUCKET: zendcraft-world-backups-476287788555
           BACKUP_PREFIX: java-1.5.2
