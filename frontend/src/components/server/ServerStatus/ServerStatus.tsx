@@ -111,7 +111,7 @@ const ServerStatus = ({ loading, status, showPlayers = true, pingUrl, pingPlace,
           <br />
           Players online:{' '}
           <span className={styles.statusGroup}>
-            <span className={`${styles.statusText} ${playerCount > 0 ? styles.online : styles.offline}`}>
+            <span className={`${styles.statusText} ${playerCount > 0 ? styles.online : styles.sleeping}`}>
               {playerCount}/{status?.maxPlayers ?? 20}
             </span>
             {/* Signal bars like the in-game server list, from a real ping. */}

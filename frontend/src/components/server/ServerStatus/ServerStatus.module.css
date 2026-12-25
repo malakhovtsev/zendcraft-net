@@ -21,7 +21,7 @@
   color: yellowgreen;
 }
 
-/* Asleep or waking is normal for this server; red means something's wrong. */
+/* Orange is "off": asleep, waking, nobody on. Red means something's wrong. */
 .statusText.sleeping,
 .statusText.loading {
   color: darkorange;

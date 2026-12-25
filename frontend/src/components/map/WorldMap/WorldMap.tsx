@@ -175,7 +175,7 @@ const WorldMap = ({ tilesUrl, liveUrl, live = false }: WorldMapProps) => {
     <div className={styles.frame}>
       <div ref={container} className={styles.map} />
       <div className={styles.footer}>
-        <span>{cursor ? `X ${cursor[0]}  Z ${cursor[1]}` : 'Hover for coordinates'}</span>
+        {cursor ? <span>{`X ${cursor[0]}  Z ${cursor[1]}`}</span> : <span className={styles.hoverHint}>Hover for coordinates</span>}
         {scaleBar && (
           <span className={styles.scale}>
             <span className={styles.scaleBar} style={{ width: scaleBar.px }} />
