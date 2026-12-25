@@ -99,7 +99,7 @@ def main():
             "systemctl daemon-reload",
             "systemctl enable --now zendcraft-guard.service",
             "zendcraft restore",
-            "systemctl enable --now minecraft.socket minecraft.service zendcraft-idle.timer",
+            "systemctl enable --now minecraft.socket minecraft.service zendcraft-idle.timer zendcraft-backup.timer",
             "zendcraft ddns",
         ],
     }

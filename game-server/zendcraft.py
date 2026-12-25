@@ -2,7 +2,8 @@
 """Lifecycle of a ZendCraft game server that only exists while it's played.
 
   restore     fetch the latest world from S3 into the server folder (at boot)
-  backup      archive the server folder to S3 and read it back to verify it
+  backup      archive the server folder to S3 and read it back to verify it;
+              while Minecraft runs, saving pauses around the copy (nightly timer)
   ddns        point the play hostname at this server's public IPv4
   idle-check  run by a timer; puts the server to sleep after IDLE_SECONDS
               without players
@@ -12,6 +13,7 @@ Settings come from /etc/zendcraft/env (root-only), written by cloud-init.
 """
 
 import base64
+import fcntl
 import hashlib
 import io
 import json
@@ -32,6 +34,8 @@ RESTORED = STATE / "restored"  # present only if the world came from S3
 LAST_ACTIVE = STATE / "last-active"  # mtime = last time players were seen
 SERVER_DIR = Path("/srv/minecraft")
 METADATA = "http://169.254.169.254/hetzner/v1/metadata"
+CONSOLE = Path("/run/minecraft.stdin")  # the server console (minecraft.socket)
+LOCK = Path("/run/zendcraft.lock")  # one backup or sleep at a time
 
 
 def load_env():
@@ -106,16 +110,39 @@ def restore():
 # --- backup ------------------------------------------------------------------
 
 
+def minecraft_running():
+    return subprocess.run(["systemctl", "is-active", "--quiet", "minecraft.service"]).returncode == 0
+
+
+def console(command):
+    with CONSOLE.open("w") as fifo:
+        fifo.write(command + "\n")
+
+
+def archive():
+    with tempfile.TemporaryFile() as tmp:
+        with tarfile.open(fileobj=tmp, mode="w:gz") as tar:
+            tar.add(SERVER_DIR, arcname=".", filter=lambda m: None if m.name.endswith(".lck") else m)
+        tmp.seek(0)
+        return tmp.read()
+
+
 def backup():
     if not RESTORED.exists():
         # A server that never got its world must not overwrite the real one.
         raise RuntimeError("world was never restored on this server; not backing up")
 
-    with tempfile.TemporaryFile() as tmp:
-        with tarfile.open(fileobj=tmp, mode="w:gz") as tar:
-            tar.add(SERVER_DIR, arcname=".")
-        tmp.seek(0)
-        data = tmp.read()
+    if minecraft_running():
+        # Flush the world to disk and stop writing it while it's copied.
+        console("save-off")
+        console("save-all")
+        time.sleep(15)
+        try:
+            data = archive()
+        finally:
+            console("save-on")
+    else:
+        data = archive()
 
     check_archive(data)
     digest = sha256(data)
@@ -216,7 +243,7 @@ def idle_check():
 
 def sleep():
     log("Going to sleep")
-    subprocess.run(["systemctl", "stop", "zendcraft-idle.timer"], check=False)
+    subprocess.run(["systemctl", "stop", "zendcraft-idle.timer", "zendcraft-backup.timer"], check=False)
     subprocess.run(["systemctl", "stop", "minecraft.service"], check=True)
     try:
         if RESTORED.exists():
@@ -224,7 +251,7 @@ def sleep():
     except Exception:
         # Never delete a server whose world isn't safely in S3.
         log("Backup failed; staying awake")
-        subprocess.run(["systemctl", "start", "minecraft.service", "zendcraft-idle.timer"])
+        subprocess.run(["systemctl", "start", "minecraft.service", "zendcraft-idle.timer", "zendcraft-backup.timer"])
         raise
 
     server_id = metadata("instance-id")
@@ -250,4 +277,7 @@ if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in COMMANDS:
         sys.exit(f"usage: zendcraft {{{'|'.join(COMMANDS)}}}")
     load_env()
-    COMMANDS[sys.argv[1]]()
+    with LOCK.open("w") as lock:
+        if sys.argv[1] in ("backup", "sleep", "idle-check"):
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        COMMANDS[sys.argv[1]]()
