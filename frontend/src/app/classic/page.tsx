@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Flag from '@/components/server/Flag/Flag';
+import Hint from '@/components/ui/Hint/Hint';
 import ServerStatus, { ServerStatusData } from '@/components/server/ServerStatus/ServerStatus';
 import styles from '../serverPage.module.css';
 
@@ -30,7 +31,6 @@ function testStatus(): ServerStatusData | null {
 export default function ClassicPage() {
   const [status, setStatus] = useState<ServerStatusData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [showReason, setShowReason] = useState(false);
   const [pingOverride, setPingOverride] = useState<number | null>(null);
 
   async function fetchStatus() {
@@ -66,18 +66,9 @@ export default function ClassicPage() {
 
       <p>
         This is the main{' '}
-        <a
-          href="#"
-          className={styles.reasonLink}
-          onClick={(e) => {
-            e.preventDefault();
-            setShowReason((prev) => !prev);
-          }}
-          aria-expanded={showReason}
-          aria-controls="server-reason"
-        >
+        <Hint text="Picked as one of the first and most nostalgic versions among most of our friends.">
           <b>NOSTALGIA</b>
-        </a>{' '}
+        </Hint>{' '}
         server
       </p>
 
@@ -100,13 +91,6 @@ export default function ClassicPage() {
 
       <br />
 
-      {showReason && (
-        <p id="server-reason" className={styles.serverReason}>
-          <u>Reason</u>: Was selected to be one of the first and most nostalgic versions among most friends.
-        </p>
-      )}
-
-      <br />
 
       <p>
         Instructions to join are on{' '}

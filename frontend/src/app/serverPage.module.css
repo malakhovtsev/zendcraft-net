@@ -2,25 +2,3 @@
   padding: 2rem;
   text-align: center;
 }
-
-.serverReason {
-  margin-top: 1rem;
-  transition: opacity 0.3s ease-in-out;
-  animation: fadeIn 0.3s ease forwards;
-  text-shadow: inherit;
-}
-
-a.reasonLink {
-  color: var(--bold);
-}
-
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(-3px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}

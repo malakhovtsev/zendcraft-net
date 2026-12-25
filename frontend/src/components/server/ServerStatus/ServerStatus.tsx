@@ -1,6 +1,6 @@
 'use client'
 
-import { useId } from 'react'
+import Hint from '@/components/ui/Hint/Hint'
 import styles from './ServerStatus.module.css'
 import { signal, usePing } from './usePing'
 
@@ -11,6 +11,8 @@ export interface ServerStatusData {
   online: boolean
   playerCount: number
   paused?: boolean
+  // Shown on hover when paused.
+  pausedReason?: string
   // On-demand servers report this; others only report online.
   state?: ServerState
   maxPlayers?: number | null
@@ -28,8 +30,6 @@ interface ServerStatusProps {
 }
 
 const ServerStatus = ({ loading, status, showPlayers = true, pingUrl, pingPlace, testPing }: ServerStatusProps) => {
-  const tooltipId = useId()
-  const pingTooltipId = useId()
   const ping = usePing(pingUrl, !loading && status?.state === 'online', testPing)
   const sig = ping === null ? null : signal(ping)
 
@@ -60,6 +60,7 @@ const ServerStatus = ({ loading, status, showPlayers = true, pingUrl, pingPlace,
     statusText = 'Paused'
     statusClass = styles.sleeping
     lampAlt = 'Paused'
+    hint = status?.pausedReason ?? 'Not running for now.'
   } else if (state === 'online') {
     statusText = 'Online'
     statusClass = styles.online
@@ -87,19 +88,15 @@ const ServerStatus = ({ loading, status, showPlayers = true, pingUrl, pingPlace,
   return (
     <p>
       Status:{' '}
-      {/* The hint shows on hover, or on focus for keyboards and taps. */}
-      <span
-        className={`${styles.statusGroup} ${hint ? styles.tooltipHost : ''}`}
-        tabIndex={hint ? 0 : undefined}
-        aria-describedby={hint ? tooltipId : undefined}
-      >
-        <span className={`${styles.statusText} ${statusClass} ${hint ? styles.hasHint : ''}`}>{statusText}</span>
-        <img className={styles.lampIcon} src={lampIcon} alt={lampAlt} />
-        {hint && (
-          <span id={tooltipId} role="tooltip" className={styles.tooltip}>
-            {hint}
-          </span>
+      <span className={styles.statusGroup}>
+        {hint ? (
+          <Hint text={hint}>
+            <span className={`${styles.statusText} ${statusClass}`}>{statusText}</span>
+          </Hint>
+        ) : (
+          <span className={`${styles.statusText} ${statusClass}`}>{statusText}</span>
         )}
+        <img className={styles.lampIcon} src={lampIcon} alt={lampAlt} />
       </span>
 
       {isOnline && !isPaused && showPlayers && (
@@ -112,20 +109,13 @@ const ServerStatus = ({ loading, status, showPlayers = true, pingUrl, pingPlace,
             </span>
             {/* Signal bars like the in-game server list, from a real ping. */}
             {ping !== null && sig && (
-              <span
-                className={`${styles.bars} ${styles[sig.level]} ${styles.tooltipHost}`}
-                tabIndex={0}
-                role="img"
-                aria-label={`Ping about ${ping} ms`}
-                aria-describedby={pingTooltipId}
-              >
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <span key={n} className={`${styles.bar} ${n <= sig.bars ? styles.barOn : ''}`} />
-                ))}
-                <span id={pingTooltipId} role="tooltip" className={styles.tooltip}>
-                  ~{ping} ms from you to the server{pingPlace ? ` in ${pingPlace}` : ''}
+              <Hint text={`~${ping} ms from you to the server${pingPlace ? ` in ${pingPlace}` : ''}`} underline={false}>
+                <span className={`${styles.bars} ${styles[sig.level]}`} role="img" aria-label={`Ping about ${ping} ms`}>
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <span key={n} className={`${styles.bar} ${n <= sig.bars ? styles.barOn : ''}`} />
+                  ))}
                 </span>
-              </span>
+              </Hint>
             )}
           </span>
         </>
