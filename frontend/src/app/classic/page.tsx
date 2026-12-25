@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import Flag from '@/components/server/Flag/Flag';
 import Hint from '@/components/ui/Hint/Hint';
 import ServerStatus, { ServerStatusData } from '@/components/server/ServerStatus/ServerStatus';
@@ -88,6 +89,9 @@ export default function ClassicPage() {
       </p>
       <p>Version: <b>1.5.2</b></p>
       <p>Difficulty: <b>NORMAL</b></p>
+      <p>
+        <Link href="/classic/map">World map</Link>
+      </p>
 
       <br />
 

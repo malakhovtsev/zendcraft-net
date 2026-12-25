@@ -1,0 +1,41 @@
+.frame {
+  width: min(960px, 100%);
+  margin: 0 auto;
+  border: 3px solid #000;
+  box-shadow: 3px 3px 0 #000;
+}
+
+.map {
+  height: min(70vh, 640px);
+  background: #1b1b1b;
+}
+
+/* Blocks stay crisp squares when zoomed past one pixel per block. */
+.pixelated {
+  image-rendering: pixelated;
+}
+
+.footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 6px 10px;
+  background: rgba(0, 0, 0, 0.6);
+  font-size: 14px;
+}
+
+/* Leaflet's controls in the site's style. */
+.frame :global(.leaflet-bar a) {
+  background: #6f6f6f;
+  color: #fff;
+  border-color: #000;
+  font-family: inherit;
+}
+
+.frame :global(.leaflet-tooltip) {
+  background: rgba(0, 0, 0, 0.85);
+  border: 2px solid #000;
+  color: #ddd;
+  font-family: inherit;
+  box-shadow: none;
+}

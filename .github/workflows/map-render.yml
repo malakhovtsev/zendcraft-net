@@ -1,0 +1,86 @@
+name: Render World Map
+
+# Draws the Classic world around spawn from the latest backup and publishes
+# the tiles at zendcraft.net/map-tiles/java-1.5.2/. Weekly and on demand; does
+# nothing if the backup hasn't changed since the last render.
+on:
+  schedule:
+    - cron: '30 5 * * 1' # Mondays 05:30 UTC
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Render even if the world hasn't changed
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: map-render
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-2
+  DEPLOY_ROLE_ARN: arn:aws:iam::476287788555:role/zendcraft-github-deploy
+  BACKUP_BUCKET: zendcraft-world-backups-476287788555
+  BACKUP_KEY: java-1.5.2/world.tar.gz
+  SITE_BUCKET: zendcraft-site-476287788555
+  TILES_PREFIX: map-tiles/java-1.5.2
+  DISTRIBUTION_ID: E1S67IML931NSV
+  RADIUS: '1024'
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Check whether the world changed
+        id: check
+        run: |
+          latest=$(aws s3api head-object --bucket "$BACKUP_BUCKET" --key "$BACKUP_KEY" --query VersionId --output text)
+          rendered=$(aws s3 cp "s3://$SITE_BUCKET/$TILES_PREFIX/map.json" - 2>/dev/null | jq -r '.source // empty' || true)
+          echo "version=$latest" >> "$GITHUB_OUTPUT"
+          if [ "$latest" = "$rendered" ] && [ "${{ inputs.force }}" != "true" ]; then
+            echo "Map is already drawn from backup $latest"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-python@v5
+        if: steps.check.outputs.skip != 'true'
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: map/requirements.txt
+
+      - name: Render
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          pip install -q -r map/requirements.txt
+          mkdir -p "$RUNNER_TEMP/world"
+          # Only the overworld and spawn point: no player files are read.
+          aws s3api get-object --bucket "$BACKUP_BUCKET" --key "$BACKUP_KEY" \
+            --version-id "${{ steps.check.outputs.version }}" "$RUNNER_TEMP/world.tar.gz" > /dev/null
+          tar -xzf "$RUNNER_TEMP/world.tar.gz" -C "$RUNNER_TEMP/world" ./world/region ./world/level.dat
+          python map/render.py "$RUNNER_TEMP/world/world" "$RUNNER_TEMP/tiles" \
+            --radius "$RADIUS" --source "${{ steps.check.outputs.version }}"
+
+      - name: Publish
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          # Tiles first, map.json last, so the page never points at missing tiles.
+          aws s3 sync "$RUNNER_TEMP/tiles" "s3://$SITE_BUCKET/$TILES_PREFIX" --delete \
+            --exclude map.json --cache-control "public, max-age=3600"
+          aws s3 cp "$RUNNER_TEMP/tiles/map.json" "s3://$SITE_BUCKET/$TILES_PREFIX/map.json" \
+            --cache-control "no-cache"
+          aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION_ID" \
+            --paths "/$TILES_PREFIX/*" > /dev/null

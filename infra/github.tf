@@ -92,6 +92,13 @@ data "aws_iam_policy_document" "github_deploy" {
     resources = [aws_lambda_function.discord.arn]
   }
 
+  # The map workflow draws the world from the latest backup.
+  statement {
+    sid       = "ReadWorldBackup"
+    actions   = ["s3:GetObject", "s3:GetObjectVersion"]
+    resources = ["${aws_s3_bucket.world_backups.arn}/java-1.5.2/world.tar.gz"]
+  }
+
   statement {
     sid       = "ReadGameServerSecrets"
     actions   = ["ssm:GetParameter"]
