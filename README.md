@@ -20,9 +20,9 @@
 Everything is served from `zendcraft.net` through a single CloudFront distribution:
 
 ```
-                          ┌─ /*      → S3 (static Next.js export)
-browser ─ HTTPS ─ CloudFront
-                          └─ /api/*  → Lambda (Express in a container) ─ legacy ping → Minecraft server
+                          ┌─ /*              → S3 (static Next.js export, private, read by CloudFront only)
+browser ─ HTTPS ─ CloudFront ─ /api/discord/*  → Lambda (Discord bot: /status, /wake-up)
+                          └─ /api/*          → Lambda (Express in a container) ─ legacy ping → Minecraft server
 ```
 
 1. **Frontend:** A Next.js (TypeScript) site exported as static files to S3. `www.zendcraft.net` permanently redirects to `zendcraft.net` through a CloudFront Function.
@@ -30,17 +30,18 @@ browser ─ HTTPS ─ CloudFront
 3. **Edge:** CloudFront terminates TLS with an auto-renewing ACM certificate and forwards `/api/*` uncached to the backend.
 4. **Serverless backend:** The API image runs on AWS Lambda through [Lambda Web Adapter](https://github.com/awslabs/aws-lambda-web-adapter), so the same Express app and [Dockerfile](backend/Dockerfile) also run as a plain container. CloudFront reaches it through a Lambda function URL that only accepts requests signed by CloudFront (Origin Access Control), and it costs nothing while idle.
 5. **On-demand game server:** The 1.5.2 server only exists while people play. Between sessions there is no server at all, just its world in a versioned S3 bucket, so it costs close to nothing for most of the year.
-   * **Wake:** a [GitHub Actions workflow](.github/workflows/game-server-wake.yml) creates a fresh Hetzner server whose [cloud-init](game-server/render-user-data.py) installs Java 8, restores the world from S3, starts Minecraft as a locked-down systemd service under its own user, enables the firewall, and points `java.zendcraft.net` at the new address. Playable in about a minute.
+   * **Wake:** `/wake-up` in Discord (or the button on GitHub) runs a [GitHub Actions workflow](.github/workflows/game-server-wake.yml) that creates a fresh Hetzner server whose [cloud-init](game-server/render-user-data.py) installs Java 8, restores the world from S3, starts Minecraft as a locked-down systemd service under its own user, enables the firewall, and points `java.zendcraft.net` at the new address. Playable in about a minute.
    * **Sleep:** a [timer on the server](game-server/zendcraft.py) pings it every 5 minutes; after 2 hours without players it stops Minecraft, uploads the world, reads the upload back to verify it, and only then deletes the server through the Hetzner API. If the backup fails, the server stays up. While it runs, it also backs up nightly, pausing world saves (`save-off` / `save-all`) around the copy.
    * **Status:** the API asks Hetzner (read-only token) whether the server exists, so the site shows *Sleeping* or *Waking up…* instead of *Offline*; *Offline* then means something is actually wrong.
+6. **Discord bot:** Discord delivers slash commands as signed HTTPS requests, so the [bot](backend/src/discord/) is a small Node Lambda with no gateway connection to keep alive: it checks Discord's Ed25519 signature, answers `/status` with the same logic as the site, and lets members with one role run `/wake-up`, which starts the wake workflow with a GitHub token limited to that repository's Actions.
 
 ## Infrastructure & Deployment
 
 * **Infrastructure as code:** All AWS resources are defined with Terraform in [`infra/`](infra/), with state in S3. The game server is defined by its cloud-init and systemd units in [`game-server/`](game-server/).
 * **CI/CD:** GitHub Actions deploy on every push to `main`, authenticating to AWS through OIDC with short-lived credentials (no stored access keys).
   * **Frontend:** build, sync to S3 (hashed assets cached for a year, pages revalidated), invalidate CloudFront.
-  * **Backend:** build the API image once in CI and push it to Amazon ECR, tagged with the commit SHA, point the Lambda function at it, then check the live API through CloudFront.
-* **Pull requests:** CI builds and type-checks both apps, runs the backend tests ([Vitest](https://vitest.dev/): the ping parser against a fake server, and every status the API can report), builds the Docker image, and validates Terraform before merge.
+  * **Backend:** build the API image once in CI and push it to Amazon ECR, tagged with the commit SHA, point the Lambda function at it, then check the live API through CloudFront. The Discord bot is bundled with esbuild and uploaded to its own function.
+* **Pull requests:** CI builds and type-checks both apps, runs the backend tests ([Vitest](https://vitest.dev/): the ping parser against a fake server, and every status the API can report, and the Discord bot's signature check and commands), builds the Docker image, and validates Terraform before merge.
 
 ---
 
