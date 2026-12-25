@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
+import { findServer, servers } from '@/config/servers';
 import styles from './Header.module.css';
 
 export default function Header() {
@@ -14,14 +15,7 @@ export default function Header() {
     ? currentPath.slice(0, -1)
     : currentPath;
 
-  const backgroundImages: Record<string, string> = {
-    '/': 'url("/images/header/home.webp")',
-    '/bedrock': 'url("/images/header/bedrock.webp")',
-    '/classic': 'url("/images/header/java-og.webp")',
-    '/creative': 'url("/images/header/java-creative.webp")',
-  };
-
-  const backgroundImage = backgroundImages[cleanPathname] || backgroundImages['/'];
+  const backgroundImage = `url("${findServer(cleanPathname.slice(1))?.headerImage ?? '/images/header/home.webp'}")`;
 
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -55,24 +49,15 @@ export default function Header() {
         </Link>
 
         <nav className={styles.nav}>
-          <Link
-            href="/classic"
-            className={`${styles.navLink} ${cleanPathname === '/classic' ? styles.navLinkActive : ''}`}
-          >
-            Classic
-          </Link>
-          <Link
-            href="/creative"
-            className={`${styles.navLink} ${cleanPathname === '/creative' ? styles.navLinkActive : ''}`}
-          >
-            Creative
-          </Link>
-          <Link
-            href="/bedrock"
-            className={`${styles.navLink} ${cleanPathname === '/bedrock' ? styles.navLinkActive : ''}`}
-          >
-            Bedrock
-          </Link>
+          {servers.map((server) => (
+            <Link
+              key={server.slug}
+              href={`/${server.slug}`}
+              className={`${styles.navLink} ${cleanPathname === `/${server.slug}` ? styles.navLinkActive : ''}`}
+            >
+              {server.nav}
+            </Link>
+          ))}
         </nav>
       </div>
     </header>
