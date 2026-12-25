@@ -18,6 +18,7 @@ export default function Header() {
     '/': 'url("/images/header/home.webp")',
     '/bedrock': 'url("/images/header/bedrock.webp")',
     '/classic': 'url("/images/header/java-og.webp")',
+    '/classic/map': 'url("/images/header/java-og.webp")',
     '/creative': 'url("/images/header/java-creative.webp")',
   };
 
