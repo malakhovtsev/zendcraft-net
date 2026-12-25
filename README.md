@@ -7,11 +7,26 @@
 **ZendCraft** is a private Minecraft server community designed for whitelisted friends. This repository contains the web portal that provides real-time server status, connection instructions, and community links for our different game modes.
 
 * **Nostalgia Server:** Classic Java 1.5.2 support (Ubuntu on Hetzner).
-
-<img width="429" height="233" alt="image" src="https://github.com/user-attachments/assets/60550b44-1142-4fe8-9fef-ecbb3966acfb" />
-
 * **Java Edition:** Creative Mode (In-Progress).
 * **Bedrock Edition:** Survival on a Minecraft Realm.
+
+## Screenshots
+
+The Classic page while the server is online: live status, player count, signal bars from your own ping, and the whole explored world.
+
+<img src="docs/screenshots/classic.png" width="700" alt="Classic server page: status online with 3 players, and the world map" />
+
+Zoomed in near spawn: generic heads show where online players are (no names), refreshed about every 45 seconds. The scale bar is in blocks.
+
+<img src="docs/screenshots/map.png" width="700" alt="World map zoomed in near spawn with three anonymous player heads" />
+
+<details>
+<summary>Home page</summary>
+
+<img src="docs/screenshots/home.png" width="700" alt="ZendCraft home page" />
+</details>
+
+<sub>Screenshots use sample data: three players online at made-up spots.</sub>
 
 ---
 
