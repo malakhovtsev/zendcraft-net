@@ -66,7 +66,7 @@ data "aws_iam_policy_document" "game_server_backups" {
 # files, served through CloudFront.
 data "aws_iam_policy_document" "game_server_live_map" {
   statement {
-    actions   = ["s3:PutObject"]
+    actions = ["s3:PutObject"]
     resources = [
       "${aws_s3_bucket.frontend.arn}/live/java-1.5.2.json",
       "${aws_s3_bucket.frontend.arn}/info/java-1.5.2.json",
