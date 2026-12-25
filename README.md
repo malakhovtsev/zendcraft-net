@@ -40,7 +40,7 @@ browser ─ HTTPS ─ CloudFront
 * **CI/CD:** GitHub Actions deploy on every push to `main`, authenticating to AWS through OIDC with short-lived credentials (no stored access keys).
   * **Frontend:** build, sync to S3 (hashed assets cached for a year, pages revalidated), invalidate CloudFront.
   * **Backend:** build the API image once in CI and push it to Amazon ECR, tagged with the commit SHA, point the Lambda function at it, then check the live API through CloudFront.
-* **Pull requests:** CI builds and type-checks both apps, builds the Docker image, and validates Terraform before merge.
+* **Pull requests:** CI builds and type-checks both apps, runs the backend tests ([Vitest](https://vitest.dev/): the ping parser against a fake server, and every status the API can report), builds the Docker image, and validates Terraform before merge.
 
 ---
 
