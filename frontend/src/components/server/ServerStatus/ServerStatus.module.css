@@ -76,8 +76,8 @@
   visibility: visible;
 }
 
-/* Five rising bars, green up to the ping's level and dark after it, like the
-   in-game server list; the shadow matches the site's text shadow. */
+/* Five rising bars, lit up to the ping's level in its colour and dark after
+   it; the shadow matches the site's text shadow. */
 .bars {
   display: inline-flex;
   align-items: flex-end;
@@ -91,8 +91,17 @@
   box-shadow: 2px 2px 0 #000;
 }
 
-.bar.barOn {
+/* Minecraft's own green, yellow and red. */
+.good .bar.barOn {
   background: #55ff55;
+}
+
+.fair .bar.barOn {
+  background: #ffff55;
+}
+
+.poor .bar.barOn {
+  background: #ff5555;
 }
 
 .bar:nth-child(1) { height: 4px; }

@@ -2,7 +2,7 @@
 
 import { useId } from 'react'
 import styles from './ServerStatus.module.css'
-import { signalBars, usePing } from './usePing'
+import { signal, usePing } from './usePing'
 
 // 'unavailable' is the site's own: the status API couldn't be reached.
 export type ServerState = 'online' | 'waking' | 'sleeping' | 'offline' | 'unavailable'
@@ -31,6 +31,7 @@ const ServerStatus = ({ loading, status, showPlayers = true, pingUrl, pingPlace,
   const tooltipId = useId()
   const pingTooltipId = useId()
   const ping = usePing(pingUrl, !loading && status?.state === 'online', testPing)
+  const sig = ping === null ? null : signal(ping)
 
   if (loading) {
     return (
@@ -108,16 +109,16 @@ const ServerStatus = ({ loading, status, showPlayers = true, pingUrl, pingPlace,
               {playerCount}/{status?.maxPlayers ?? 20}
             </span>
             {/* Signal bars like the in-game server list, from a real ping. */}
-            {ping !== null && (
+            {ping !== null && sig && (
               <span
-                className={`${styles.bars} ${styles.tooltipHost}`}
+                className={`${styles.bars} ${styles[sig.level]} ${styles.tooltipHost}`}
                 tabIndex={0}
                 role="img"
                 aria-label={`Ping about ${ping} ms`}
                 aria-describedby={pingTooltipId}
               >
                 {[1, 2, 3, 4, 5].map((n) => (
-                  <span key={n} className={`${styles.bar} ${n <= signalBars(ping) ? styles.barOn : ''}`} />
+                  <span key={n} className={`${styles.bar} ${n <= sig.bars ? styles.barOn : ''}`} />
                 ))}
                 <span id={pingTooltipId} role="tooltip" className={styles.tooltip}>
                   ~{ping} ms from you to the server{pingPlace ? ` in ${pingPlace}` : ''}
