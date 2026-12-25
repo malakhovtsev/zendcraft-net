@@ -21,7 +21,7 @@
   color: yellowgreen;
 }
 
-/* Orange is "off": asleep, waking, nobody on. Red means something's wrong. */
+/* Orange is "off": asleep or waking. Red: broken (offline), or nobody on. */
 .statusText.sleeping,
 .statusText.loading {
   color: darkorange;
