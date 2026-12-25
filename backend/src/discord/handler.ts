@@ -1,5 +1,11 @@
-import { handleCommand, Interaction } from './commands';
+import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
+import { handleCommand, Interaction, quickReply } from './commands';
 import { isFromDiscord } from './verify';
+
+// Discord gives 3 s for the first answer, and asking Hetzner (Germany) and
+// pinging the server can take longer from a cold start. So a command is
+// answered at once with "thinking...", and the function invokes itself in the
+// background to work out the real reply and edit it in.
 
 // Lambda function URL event (payload format 2.0), the parts used here.
 interface UrlEvent {
@@ -8,13 +14,23 @@ interface UrlEvent {
   isBase64Encoded?: boolean;
 }
 
+// What the function sends itself. Only it may invoke itself directly: the
+// public permission is limited to calls through the function URL.
+interface FollowUpEvent {
+  followUp: Interaction;
+}
+
 const json = (statusCode: number, body: unknown) => ({
   statusCode,
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify(body),
 });
 
-export async function handler(event: UrlEvent) {
+const lambda = new LambdaClient({});
+
+export async function handler(event: UrlEvent | FollowUpEvent) {
+  if ('followUp' in event) return followUp(event.followUp);
+
   const body = event.isBase64Encoded ? Buffer.from(event.body ?? '', 'base64').toString() : (event.body ?? '');
   const signature = event.headers['x-signature-ed25519'] ?? '';
   const timestamp = event.headers['x-signature-timestamp'] ?? '';
@@ -25,6 +41,36 @@ export async function handler(event: UrlEvent) {
 
   const interaction = JSON.parse(body) as Interaction;
   if (interaction.type === 1) return json(200, { type: 1 }); // PING, when the endpoint is saved
-  if (interaction.type === 2) return json(200, await handleCommand(interaction)); // slash command
-  return json(400, { error: 'unsupported interaction type' });
+  if (interaction.type !== 2) return json(400, { error: 'unsupported interaction type' });
+
+  const quick = quickReply(interaction);
+  if (quick) return json(200, quick);
+
+  await lambda.send(
+    new InvokeCommand({
+      FunctionName: process.env.AWS_LAMBDA_FUNCTION_NAME,
+      InvocationType: 'Event',
+      Payload: JSON.stringify({ followUp: interaction } satisfies FollowUpEvent),
+    }),
+  );
+  return json(200, { type: 5 });
+}
+
+async function followUp(interaction: Interaction) {
+  let content: string;
+  try {
+    content = (await handleCommand(interaction)).data.content ?? '';
+  } catch (err) {
+    console.error('Command failed', err);
+    content = 'Something went wrong. Try again in a minute.';
+  }
+
+  const url = `https://discord.com/api/v10/webhooks/${interaction.application_id}/${interaction.token}/messages/@original`;
+  const response = await fetch(url, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ content }),
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) console.error('Editing the reply failed', response.status, await response.text());
 }
