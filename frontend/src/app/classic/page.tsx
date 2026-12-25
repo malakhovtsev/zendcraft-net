@@ -8,6 +8,12 @@ import styles from '../serverPage.module.css';
 // Preview without a real server:
 //   ?test-players-count=3   online with 3 players
 //   ?test-state=sleeping    or waking / offline / unavailable
+//   ?test-ping=250          signal bars for a 250 ms ping
+function testPing(): number | null {
+  const ping = new URLSearchParams(window.location.search).get('test-ping');
+  return ping === null ? null : Math.max(0, Number(ping) || 0);
+}
+
 function testStatus(): ServerStatusData | null {
   const params = new URLSearchParams(window.location.search);
   const players = params.get('test-players-count');
@@ -25,6 +31,7 @@ export default function ClassicPage() {
   const [status, setStatus] = useState<ServerStatusData | null>(null);
   const [loading, setLoading] = useState(true);
   const [showReason, setShowReason] = useState(false);
+  const [pingOverride, setPingOverride] = useState<number | null>(null);
 
   async function fetchStatus() {
     try {
@@ -40,6 +47,7 @@ export default function ClassicPage() {
   }
 
   useEffect(() => {
+    setPingOverride(testPing());
     const test = testStatus();
     if (test) {
       setStatus(test);
@@ -74,7 +82,15 @@ export default function ClassicPage() {
       </p>
 
       <br />
-      <ServerStatus loading={loading} status={status} showPlayers={true} />
+      {/* Hetzner's test server in Falkenstein, the game server's datacenter. */}
+      <ServerStatus
+        loading={loading}
+        status={status}
+        showPlayers={true}
+        pingUrl="https://fsn1-speed.hetzner.com/"
+        pingPlace="Germany"
+        testPing={pingOverride}
+      />
 
       <p>
         Region: <b>Germany</b> <Flag.DE />
