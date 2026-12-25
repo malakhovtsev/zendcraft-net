@@ -1,13 +1,9 @@
 import styles from './ServerStatus.module.css'
 
-export type ServerState = 'online' | 'waking' | 'sleeping' | 'offline'
-
 export interface ServerStatusData {
   online: boolean
   playerCount: number
   paused?: boolean
-  // On-demand servers report this; others only report online.
-  state?: ServerState
 }
 
 interface ServerStatusProps {
@@ -29,36 +25,22 @@ const ServerStatus = ({ loading, status, showPlayers = true }: ServerStatusProps
   }
 
   const isPaused = status?.paused ?? false
-  const state: ServerState = status?.state ?? (status?.online ? 'online' : 'offline')
-  const isOnline = state === 'online'
+  const isOnline = status?.online ?? false
   const playerCount = status?.playerCount ?? 0
 
   let statusText = 'Offline'
   let statusClass = styles.offline
   let lampIcon = '/images/status/lamp-off.png'
   let lampAlt = 'Offline'
-  let hint: string | null = null
 
   if (isPaused) {
     statusText = 'Paused'
     lampAlt = 'Paused'
-  } else if (state === 'online') {
+  } else if (isOnline) {
     statusText = 'Online'
     statusClass = styles.online
     lampIcon = '/images/status/lamp-on.png'
     lampAlt = 'Online'
-  } else if (state === 'sleeping') {
-    statusText = 'Sleeping'
-    statusClass = styles.sleeping
-    lampIcon = '/images/status/bed.svg'
-    lampAlt = 'Sleeping'
-    hint = 'It sleeps while nobody plays. Ask on Discord to wake it up.'
-  } else if (state === 'waking') {
-    statusText = 'Waking up...'
-    statusClass = styles.waking
-    lampIcon = '/images/status/bed.svg'
-    lampAlt = 'Waking up'
-    hint = 'Usually ready in a couple of minutes.'
   }
 
   return (
@@ -67,18 +49,11 @@ const ServerStatus = ({ loading, status, showPlayers = true }: ServerStatusProps
       <span className={styles.statusGroup}>
         <span className={`${styles.statusText} ${statusClass}`}>{statusText}</span>
         <img
-          className={`${styles.lampIcon} ${lampIcon.endsWith('.svg') ? styles.shaped : ''}`}
+          className={styles.lampIcon}
           src={lampIcon}
           alt={lampAlt}
         />
       </span>
-
-      {hint && (
-        <>
-          <br />
-          <span className={styles.hint}>{hint}</span>
-        </>
-      )}
 
       {isOnline && !isPaused && showPlayers && (
         <>

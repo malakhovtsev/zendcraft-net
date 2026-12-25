@@ -2,11 +2,30 @@
 
 import { useState, useEffect } from 'react';
 import Flag from '@/components/server/Flag/Flag';
-import ServerStatus, { ServerStatusData } from '@/components/server/ServerStatus/ServerStatus';
+import ServerListEntry, { ServerListStatus, ServerState } from '@/components/server/ServerListEntry/ServerListEntry';
+
+const STATES: ServerState[] = ['online', 'waking', 'sleeping', 'offline'];
+
+// Preview states without a real server:
+//   ?test-players-count=3   online with 3 players
+//   ?test-state=sleeping    any state: online, waking, sleeping, offline
+function testStatus(): ServerListStatus | null {
+  const params = new URLSearchParams(window.location.search);
+  const players = params.get('test-players-count');
+  const state = params.get('test-state') as ServerState | null;
+  if (players === null && (state === null || !STATES.includes(state))) return null;
+  const testState = state && STATES.includes(state) ? state : 'online';
+  return {
+    state: testState,
+    playerCount: testState === 'online' ? Math.max(0, Number(players ?? 3) || 0) : 0,
+    maxPlayers: 20,
+    motd: testState === 'online' ? 'ZendCraft.net - Java OG' : null,
+  };
+}
 import styles from '../serverPage.module.css';
 
 export default function JavaOgPage() {
-  const [status, setStatus] = useState<ServerStatusData | null>(null);
+  const [status, setStatus] = useState<ServerListStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [showReason, setShowReason] = useState(false);
 
@@ -16,13 +35,19 @@ export default function JavaOgPage() {
       const data = await response.json();
       setStatus(data);
     } catch {
-      setStatus({ online: false, playerCount: 0 });
+      setStatus({ state: 'offline', playerCount: 0 });
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
+    const test = testStatus();
+    if (test) {
+      setStatus(test);
+      setLoading(false);
+      return;
+    }
     fetchStatus();
     const interval = setInterval(fetchStatus, 10000);
     return () => clearInterval(interval);
@@ -51,7 +76,13 @@ export default function JavaOgPage() {
       </p>
 
       <br />
-      <ServerStatus loading={loading} status={status} showPlayers={true} />
+      <ServerListEntry
+        name="ZendCraft"
+        defaultMotd="ZendCraft.net - Java OG"
+        defaultMaxPlayers={20}
+        loading={loading}
+        status={status}
+      />
 
       <p>
         Region: <b>Germany</b> <Flag.DE />
