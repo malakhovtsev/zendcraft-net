@@ -21,7 +21,7 @@ variable "discord_wake_role_id" {
 }
 
 variable "github_wake_token" {
-  description = "Fine-grained GitHub token with Actions: write on this repo only, to start the wake workflow; empty turns /wake-up off"
+  description = "Fine-grained GitHub token with Actions: write on this repo only, to start workflows (wake, map render); empty turns /wake-up and map triggers off"
   type        = string
   default     = ""
   sensitive   = true

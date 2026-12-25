@@ -1,11 +1,12 @@
 name: Render World Map
 
 # Draws the explored Classic world from the latest backup and publishes
-# the tiles at zendcraft.net/map-tiles/java-1.5.2/. Weekly and on demand; does
-# nothing if the backup hasn't changed since the last render.
+# the tiles at zendcraft.net/map-tiles/java-1.5.2/. Started whenever a new
+# backup lands (infra/map_trigger.tf), weekly as a safety net, and on demand;
+# does nothing if the backup hasn't changed since the last render.
 on:
   schedule:
-    - cron: '30 5 * * 1' # Mondays 05:30 UTC
+    - cron: '30 5 * * 1' # Mondays 05:30 UTC, in case a trigger was missed
   workflow_dispatch:
     inputs:
       force:
