@@ -42,6 +42,33 @@
   border-top: none;
 }
 
+/* Phones: the full screen width, no side borders, a smaller footer. */
+@media (max-width: 600px) {
+  .frame {
+    width: 100vw;
+    margin-left: calc(50% - 50vw);
+    border-left: none;
+    border-right: none;
+    box-shadow: none;
+  }
+
+  .map {
+    height: 70vh;
+  }
+
+  .footer {
+    font-size: 12px;
+    gap: 0.5rem;
+  }
+}
+
+/* Touch screens can't hover, so the coordinates hint would only confuse. */
+@media (hover: none) {
+  .hoverHint {
+    display: none;
+  }
+}
+
 /* Leaflet's controls in the site's style. */
 .frame :global(.leaflet-bar a) {
   background: #6f6f6f;
