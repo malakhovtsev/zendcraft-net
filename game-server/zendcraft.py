@@ -5,6 +5,7 @@
   backup      archive the server folder to S3 and read it back to verify it;
               while Minecraft runs, saving pauses around the copy (nightly timer)
   ddns        point the play hostname at this server's public IPv4
+  announce-up wait until Minecraft answers, then tell Discord it's up
   idle-check  run by a timer; puts the server to sleep after IDLE_SECONDS
               without players
   sleep       stop Minecraft, back up, verify, then delete this server
@@ -55,6 +56,30 @@ def env(name):
 
 def log(message):
     print(message, flush=True)
+
+
+def announce(message):
+    """Posts to the Discord channel behind DISCORD_WEBHOOK_URL, if one is set.
+    Never fails the caller: an announcement is nice, not necessary."""
+    url = os.environ.get("DISCORD_WEBHOOK_URL")
+    if not url:
+        return
+    request = urllib.request.Request(
+        url,
+        data=json.dumps({"content": message, "allowed_mentions": {"parse": []}}).encode(),
+        # Discord turns away urllib's default user agent.
+        headers={"Content-Type": "application/json", "User-Agent": "zendcraft (https://zendcraft.net)"},
+        method="POST",
+    )
+    try:
+        urllib.request.urlopen(request, timeout=10).close()
+    except Exception as e:  # noqa: BLE001 - see docstring
+        log(f"Discord announcement failed: {e}")
+
+
+def idle_hours():
+    hours = int(os.environ.get("IDLE_SECONDS", "7200")) / 3600
+    return f"{hours:g} h"
 
 
 def s3():
@@ -215,6 +240,23 @@ def player_count(port):
     return int(fields[0].split("\xa7")[1])  # older: motd§players§max
 
 
+def announce_up():
+    if not RESTORED.exists():
+        announce("⚠️ **Classic woke up without its world** (restore failed). It will delete itself; nothing was lost.")
+        return
+    port = int(os.environ.get("GAME_PORT", "21337"))
+    for _ in range(60):
+        try:
+            player_count(port)
+            break
+        except Exception:  # noqa: BLE001 - still starting
+            time.sleep(5)
+    else:
+        log("Minecraft didn't answer within 5 minutes; not announcing")
+        return
+    announce(f"🟢 **Classic is up!** Hop on. It goes back to sleep after {idle_hours()} without players.")
+
+
 def idle_check():
     if not LAST_ACTIVE.exists():
         STATE.mkdir(parents=True, exist_ok=True)
@@ -251,6 +293,7 @@ def sleep():
     except Exception:
         # Never delete a server whose world isn't safely in S3.
         log("Backup failed; staying awake")
+        announce("⚠️ **Classic couldn't back up its world**, so it's staying awake until someone looks at it.")
         subprocess.run(["systemctl", "start", "minecraft.service", "zendcraft-idle.timer", "zendcraft-backup.timer"])
         raise
 
@@ -263,12 +306,14 @@ def sleep():
     with urllib.request.urlopen(request, timeout=30) as r:
         action = json.load(r)["action"]
     log(f"Deleting server {server_id} (action {action['id']})")
+    announce(f"😴 **Classic is asleep**: world backed up after {idle_hours()} without players. Use `/wake-up` to start it again.")
 
 
 COMMANDS = {
     "restore": restore,
     "backup": backup,
     "ddns": ddns,
+    "announce-up": announce_up,
     "idle-check": idle_check,
     "sleep": sleep,
 }
