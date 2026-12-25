@@ -62,11 +62,15 @@ data "aws_iam_policy_document" "game_server_backups" {
 }
 
 # While players are online, the server publishes where they are (no names)
-# for the site's map: one small file, served through CloudFront.
+# for the site's map, and on each wake its version and difficulty: small
+# files, served through CloudFront.
 data "aws_iam_policy_document" "game_server_live_map" {
   statement {
-    actions   = ["s3:PutObject"]
-    resources = ["${aws_s3_bucket.frontend.arn}/live/java-1.5.2.json"]
+    actions = ["s3:PutObject"]
+    resources = [
+      "${aws_s3_bucket.frontend.arn}/live/java-1.5.2.json",
+      "${aws_s3_bucket.frontend.arn}/info/java-1.5.2.json",
+    ]
   }
 }
 
