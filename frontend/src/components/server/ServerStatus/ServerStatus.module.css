@@ -25,3 +25,43 @@
 .statusText.loading {
   color: darkorange;
 }
+
+.statusText.sleeping {
+  color: lightskyblue;
+}
+
+.statusText.waking {
+  color: gold;
+}
+
+.hint {
+  font-size: 14px;
+  opacity: 0.8;
+}
+
+/* The bed has a transparent background, so the square shadow images get
+   site-wide would outline empty space; shadow the drawing itself instead. */
+.lampIcon.shaped {
+  box-shadow: none;
+  filter: drop-shadow(1px 1px 0 #000);
+}
+
+/* Five rising green bars; the shadow matches the site's text shadow. */
+.bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 16px;
+  filter: drop-shadow(2px 2px 0 #000);
+}
+
+.bar {
+  width: 3px;
+  background: #55ff55;
+}
+
+.bar:nth-child(1) { height: 4px; }
+.bar:nth-child(2) { height: 7px; }
+.bar:nth-child(3) { height: 10px; }
+.bar:nth-child(4) { height: 13px; }
+.bar:nth-child(5) { height: 16px; }

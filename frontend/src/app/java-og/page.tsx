@@ -2,30 +2,27 @@
 
 import { useState, useEffect } from 'react';
 import Flag from '@/components/server/Flag/Flag';
-import ServerListEntry, { ServerListStatus, ServerState } from '@/components/server/ServerListEntry/ServerListEntry';
-
-const STATES: ServerState[] = ['online', 'waking', 'sleeping', 'offline'];
-
-// Preview states without a real server:
-//   ?test-players-count=3   online with 3 players
-//   ?test-state=sleeping    any state: online, waking, sleeping, offline
-function testStatus(): ServerListStatus | null {
-  const params = new URLSearchParams(window.location.search);
-  const players = params.get('test-players-count');
-  const state = params.get('test-state') as ServerState | null;
-  if (players === null && (state === null || !STATES.includes(state))) return null;
-  const testState = state && STATES.includes(state) ? state : 'online';
-  return {
-    state: testState,
-    playerCount: testState === 'online' ? Math.max(0, Number(players ?? 3) || 0) : 0,
-    maxPlayers: 20,
-    motd: testState === 'online' ? 'ZendCraft.net - Java OG' : null,
-  };
-}
+import ServerStatus, { ServerStatusData } from '@/components/server/ServerStatus/ServerStatus';
 import styles from '../serverPage.module.css';
 
+// Preview without a real server:
+//   ?test-players-count=3   online with 3 players
+//   ?test-state=sleeping    or waking / offline
+function testStatus(): ServerStatusData | null {
+  const params = new URLSearchParams(window.location.search);
+  const players = params.get('test-players-count');
+  const state = params.get('test-state');
+  if (state === 'sleeping' || state === 'waking' || state === 'offline') {
+    return { state, online: false, playerCount: 0 };
+  }
+  if (players !== null) {
+    return { state: 'online', online: true, playerCount: Math.max(0, Number(players) || 0), maxPlayers: 20 };
+  }
+  return null;
+}
+
 export default function JavaOgPage() {
-  const [status, setStatus] = useState<ServerListStatus | null>(null);
+  const [status, setStatus] = useState<ServerStatusData | null>(null);
   const [loading, setLoading] = useState(true);
   const [showReason, setShowReason] = useState(false);
 
@@ -35,7 +32,7 @@ export default function JavaOgPage() {
       const data = await response.json();
       setStatus(data);
     } catch {
-      setStatus({ state: 'offline', playerCount: 0 });
+      setStatus({ online: false, playerCount: 0 });
     } finally {
       setLoading(false);
     }
@@ -76,13 +73,7 @@ export default function JavaOgPage() {
       </p>
 
       <br />
-      <ServerListEntry
-        name="ZendCraft"
-        defaultMotd="ZendCraft.net - Java OG"
-        defaultMaxPlayers={20}
-        loading={loading}
-        status={status}
-      />
+      <ServerStatus loading={loading} status={status} showPlayers={true} />
 
       <p>
         Region: <b>Germany</b> <Flag.DE />
