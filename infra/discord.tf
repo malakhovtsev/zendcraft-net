@@ -15,9 +15,9 @@ variable "discord_public_key" {
 }
 
 variable "discord_wake_role_id" {
-  description = "ID of the Discord role allowed to use /wake-up; empty turns /wake-up off"
+  description = "ID of the Discord role allowed to use /wake-up (\"Classic\"); empty turns /wake-up off"
   type        = string
-  default     = ""
+  default     = "1389000775077855292"
 }
 
 variable "github_wake_token" {
