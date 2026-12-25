@@ -23,6 +23,21 @@
   padding: 6px 10px;
   background: rgba(0, 0, 0, 0.6);
   font-size: 14px;
+  white-space: nowrap;
+}
+
+.scale {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+/* A bar with end ticks, like a map legend. */
+.scaleBar {
+  height: 6px;
+  border: 2px solid #ddd;
+  border-top: none;
 }
 
 /* Leaflet's controls in the site's style. */
