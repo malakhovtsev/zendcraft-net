@@ -33,7 +33,8 @@ browser ─ HTTPS ─ CloudFront ─ /api/discord/*  → Lambda (Discord bot: /s
    * **Wake:** `/wake-up` in Discord (or the button on GitHub) runs a [GitHub Actions workflow](.github/workflows/game-server-wake.yml) that creates a fresh Hetzner server whose [cloud-init](game-server/render-user-data.py) installs Java 8, restores the world from S3, starts Minecraft as a locked-down systemd service under its own user, enables the firewall, and points `java.zendcraft.net` at the new address. Playable in about a minute.
    * **Sleep:** a [timer on the server](game-server/zendcraft.py) pings it every 5 minutes; after 2 hours without players it stops Minecraft, uploads the world, reads the upload back to verify it, and only then deletes the server through the Hetzner API. If the backup fails, the server stays up. While it runs, it also backs up nightly, pausing world saves (`save-off` / `save-all`) around the copy. It announces waking up and going to sleep in a Discord channel through a webhook.
    * **Status:** the API asks Hetzner (read-only token) whether the server exists, so the site shows *Sleeping* or *Waking up…* instead of *Offline*; *Offline* then means something is actually wrong.
-6. **Discord bot:** Discord delivers slash commands as signed HTTPS requests, so the [bot](backend/src/discord/) is a small Node Lambda with no gateway connection to keep alive: it checks Discord's Ed25519 signature, answers `/status` with the same logic as the site, and lets members with one role run `/wake-up`, which starts the wake workflow with a GitHub token limited to that repository's Actions.
+6. **Play sessions:** the game server reports joins, leaves and stops to `POST /api/game-events` (a shared token; CloudFront signs the request on to Lambda). The API keeps who's online and every finished session in DynamoDB, on demand and inside the free tier, and replaying an event changes nothing. Past sessions were [imported](backend/src/sessions/import.ts) from Minecraft 1.5.2's `server.log`, back to July 2025.
+7. **Discord bot:** Discord delivers slash commands as signed HTTPS requests, so the [bot](backend/src/discord/) is a small Node Lambda with no gateway connection to keep alive: it checks Discord's Ed25519 signature, answers `/status` with the same logic as the site, and lets members with one role run `/wake-up`, which starts the wake workflow with a GitHub token limited to that repository's Actions.
 
 ## Infrastructure & Deployment
 
@@ -41,7 +42,7 @@ browser ─ HTTPS ─ CloudFront ─ /api/discord/*  → Lambda (Discord bot: /s
 * **CI/CD:** GitHub Actions deploy on every push to `main`, authenticating to AWS through OIDC with short-lived credentials (no stored access keys).
   * **Frontend:** build, sync to S3 (hashed assets cached for a year, pages revalidated), invalidate CloudFront.
   * **Backend:** build the API image once in CI and push it to Amazon ECR, tagged with the commit SHA, point the Lambda function at it, then check the live API through CloudFront. The Discord bot is bundled with esbuild and uploaded to its own function.
-* **Pull requests:** CI builds and type-checks both apps, runs the backend tests ([Vitest](https://vitest.dev/): the ping parser against a fake server, and every status the API can report, and the Discord bot's signature check and commands), builds the Docker image, and validates Terraform before merge.
+* **Pull requests:** CI builds and type-checks both apps, runs the backend tests ([Vitest](https://vitest.dev/): the ping parser against a fake server, and every status the API can report, the Discord bot's signature check and commands, the `server.log` parser, and the events endpoint), builds the Docker image, and validates Terraform before merge.
 
 ---
 
