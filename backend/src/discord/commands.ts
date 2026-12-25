@@ -1,3 +1,4 @@
+import { PutParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { cleanMotd, getServerStatus } from '../gameServer/status';
 import { findServer } from '../gameServer/hetzner';
 import { gameServer } from '../config';
@@ -28,8 +29,13 @@ const say = (content: string, ephemeral = false): Reply => ({
   data: ephemeral ? { content, flags: EPHEMERAL } : { content },
 });
 
+const ssm = new SSMClient({});
+
 export const wakeConfig = {
   roleId: process.env.DISCORD_WAKE_ROLE_ID || '',
+  // Where the reply's token is left for the wake workflow, which edits the
+  // reply once Minecraft is up. Not a workflow input: those are public.
+  replyParameter: process.env.WAKE_REPLY_PARAMETER || '',
   githubToken: process.env.GITHUB_WAKE_TOKEN || '',
   repo: process.env.GITHUB_REPO || 'malakhovtsev/zendcraft-net',
   workflow: process.env.WAKE_WORKFLOW || 'game-server-wake.yml',
@@ -58,6 +64,25 @@ async function wakeUp(interaction: Interaction): Promise<Reply> {
     return say('The server is already awake (or waking up). Check `/status`.', true);
   }
 
+  if (wakeConfig.replyParameter) {
+    try {
+      await ssm.send(
+        new PutParameterCommand({
+          Name: wakeConfig.replyParameter,
+          Type: 'SecureString',
+          Overwrite: true,
+          Value: JSON.stringify({
+            applicationId: interaction.application_id,
+            token: interaction.token, // valid for 15 minutes
+            at: new Date().toISOString(),
+          }),
+        }),
+      );
+    } catch (err) {
+      console.error("Couldn't leave the reply for the workflow; it won't be updated", err);
+    }
+  }
+
   // Same path as the button on GitHub: the workflow builds the server.
   const url = `https://api.github.com/repos/${wakeConfig.repo}/actions/workflows/${wakeConfig.workflow}/dispatches`;
   const response = await fetch(url, {
@@ -74,7 +99,7 @@ async function wakeUp(interaction: Interaction): Promise<Reply> {
     console.error('Wake workflow dispatch failed', response.status, await response.text());
     return say("Couldn't start the server. Try again in a minute.", true);
   }
-  return say('☀️ **Waking up!** Ready in a couple of minutes at the usual address. Check `/status`.');
+  return say('☀️ **Waking up!** This message changes when it\'s ready, usually in a couple of minutes.');
 }
 
 // Checks that need no network, answered right away (privately). Returns null

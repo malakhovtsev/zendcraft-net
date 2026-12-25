@@ -64,7 +64,7 @@ jobs:
         if: steps.existing.outputs.awake != 'true'
         env:
           DDNS_PASSWORD: ${{ secrets.NAMECHEAP_DDNS_PASSWORD }}
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_ADMIN_WEBHOOK_URL: ${{ secrets.DISCORD_ADMIN_WEBHOOK_URL }}
           BACKUP_REGION: ${{ env.AWS_REGION }}
           BACKUP_BUCKET: zendcraft-world-backups-476287788555
           BACKUP_PREFIX: java-1.5.2
@@ -96,6 +96,7 @@ jobs:
             --user-data-from-file "$RUNNER_TEMP/user-data"
 
       - name: Wait for Minecraft
+        id: wait
         if: steps.existing.outputs.awake != 'true'
         run: |
           ip=$(hcloud server ip "$SERVER_NAME")
@@ -108,3 +109,37 @@ jobs:
           done
           echo "Minecraft didn't answer within 10 minutes. The server deletes itself after the idle timeout; check it with: ssh root@$ip journalctl -u cloud-final" >&2
           exit 1
+
+      # If this wake came from /wake-up in the last 15 minutes, edit that reply
+      # to say how it went, then clear the token so no later run reuses it.
+      - name: Update the Discord reply
+        if: always() && steps.existing.outputs.awake != 'true'
+        env:
+          OUTCOME: ${{ steps.wait.outcome }}
+        run: |
+          param=/zendcraft/discord/wake-reply
+          reply=$(aws ssm get-parameter --name "$param" --with-decryption \
+            --query Parameter.Value --output text 2> /dev/null || echo '{}')
+          token=$(jq -r '.token // empty' <<< "$reply")
+          if [ -z "$token" ]; then
+            echo "Not started from /wake-up; nothing to update"
+            exit 0
+          fi
+          echo "::add-mask::$token"
+          aws ssm put-parameter --name "$param" --type SecureString --overwrite --value '{}' > /dev/null
+          age=$(( $(date +%s) - $(date -d "$(jq -r .at <<< "$reply")" +%s) ))
+          if [ "$age" -gt 870 ]; then
+            echo "The reply is ${age}s old; Discord no longer accepts edits"
+            exit 0
+          fi
+          hours=$(( IDLE_SECONDS / 3600 ))
+          if [ "$OUTCOME" = success ]; then
+            text="🟢 **Classic is up!** Hop on. It goes back to sleep after ${hours} hours without players."
+          else
+            text="⚠️ **Classic didn't start** this time. It cleans itself up; try \`/wake-up\` again in a few minutes."
+          fi
+          app=$(jq -r .applicationId <<< "$reply")
+          curl -fsS -X PATCH -H 'Content-Type: application/json' \
+            --data "$(jq -n --arg c "$text" '{content: $c}')" \
+            "https://discord.com/api/v10/webhooks/$app/$token/messages/@original" > /dev/null
+          echo "Discord reply updated"

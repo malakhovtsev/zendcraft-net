@@ -104,6 +104,13 @@ data "aws_iam_policy_document" "github_deploy" {
     actions   = ["ssm:GetParameter"]
     resources = [aws_ssm_parameter.game_server_backup_key.arn, aws_ssm_parameter.game_events_token.arn]
   }
+
+  # Read the /wake-up reply to edit it, then clear it.
+  statement {
+    sid       = "UpdateWakeReply"
+    actions   = ["ssm:GetParameter", "ssm:PutParameter"]
+    resources = [aws_ssm_parameter.discord_wake_reply.arn]
+  }
 }
 
 resource "aws_iam_role_policy" "github_deploy" {
