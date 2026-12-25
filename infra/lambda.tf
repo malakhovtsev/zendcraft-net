@@ -99,6 +99,8 @@ resource "aws_lambda_function" "api" {
       JAVA_SERVER_PORT  = tostring(var.java_server_port)
       HCLOUD_READ_TOKEN = var.hcloud_read_token
       GAME_SERVER_NAME  = "zendcraft-classic"
+      TABLE_NAME        = aws_dynamodb_table.main.name
+      GAME_EVENTS_TOKEN = random_password.game_events_token.result
     }
   }
 

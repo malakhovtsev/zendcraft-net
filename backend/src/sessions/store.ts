@@ -1,0 +1,97 @@
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import {
+  BatchWriteCommand,
+  DeleteCommand,
+  DynamoDBDocumentClient,
+  PutCommand,
+  QueryCommand,
+  TransactWriteCommand,
+} from '@aws-sdk/lib-dynamodb';
+import { sessions as config } from '../config';
+import { OnlinePlayer, Session } from './types';
+
+// One table, keyed per game server:
+//   pk SERVER#java-1.5.2   sk ONLINE#<player>                  who's on now
+//   pk SERVER#java-1.5.2   sk SESSION#<start>#<player>         finished sessions
+// A session's key is its start time and player, so writing it twice (a
+// replayed event, a re-run import) changes nothing.
+
+const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+const pk = (server: string) => `SERVER#${server}`;
+
+export function sessionItem(server: string, s: Session) {
+  return { pk: pk(server), sk: `SESSION#${s.start}#${s.player}`, ...s };
+}
+
+async function queryAll(server: string, prefix: string) {
+  const items: Record<string, unknown>[] = [];
+  let start: Record<string, unknown> | undefined;
+  do {
+    const page = await db.send(
+      new QueryCommand({
+        TableName: config.table,
+        KeyConditionExpression: 'pk = :pk AND begins_with(sk, :prefix)',
+        ExpressionAttributeValues: { ':pk': pk(server), ':prefix': prefix },
+        ExclusiveStartKey: start,
+      }),
+    );
+    items.push(...(page.Items ?? []));
+    start = page.LastEvaluatedKey;
+  } while (start);
+  return items;
+}
+
+export async function listOnline(server: string): Promise<OnlinePlayer[]> {
+  return (await queryAll(server, 'ONLINE#')).map((i) => ({ player: i.player as string, since: i.since as string }));
+}
+
+export async function listSessions(server: string): Promise<Session[]> {
+  return (await queryAll(server, 'SESSION#')).map(({ pk: _pk, sk: _sk, ...s }) => s as unknown as Session);
+}
+
+export async function markOnline(server: string, player: string, since: string) {
+  await db.send(
+    new PutCommand({ TableName: config.table, Item: { pk: pk(server), sk: `ONLINE#${player}`, player, since } }),
+  );
+}
+
+// Records the session and takes the player off the online list in one step;
+// does nothing if someone else closed it first.
+export async function closeSession(server: string, session: Session) {
+  try {
+    await db.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          { Put: { TableName: config.table, Item: sessionItem(server, session) } },
+          {
+            Delete: {
+              TableName: config.table,
+              Key: { pk: pk(server), sk: `ONLINE#${session.player}` },
+              ConditionExpression: 'since = :since',
+              ExpressionAttributeValues: { ':since': session.start },
+            },
+          },
+        ],
+      }),
+    );
+  } catch (err) {
+    if ((err as Error).name !== 'TransactionCanceledException') throw err;
+  }
+}
+
+export async function removeOnline(server: string, player: string) {
+  await db.send(new DeleteCommand({ TableName: config.table, Key: { pk: pk(server), sk: `ONLINE#${player}` } }));
+}
+
+// For the one-off import: plain batch writes, 25 at a time.
+export async function putSessions(server: string, list: Session[]) {
+  for (let i = 0; i < list.length; i += 25) {
+    let pending: Record<string, unknown>[] | undefined = list
+      .slice(i, i + 25)
+      .map((s) => ({ PutRequest: { Item: sessionItem(server, s) } }));
+    while (pending?.length) {
+      const result = await db.send(new BatchWriteCommand({ RequestItems: { [config.table]: pending } }));
+      pending = result.UnprocessedItems?.[config.table] as Record<string, unknown>[] | undefined;
+    }
+  }
+}
