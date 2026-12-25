@@ -108,3 +108,57 @@ resource "aws_iam_role_policy" "github_deploy" {
 output "github_deploy_role_arn" {
   value = aws_iam_role.github_deploy.arn
 }
+
+# Pull request CI only needs to log in to Amazon's public image registry:
+# anonymous pulls from GitHub's shared runners keep hitting its rate limit
+# (429). This role can do nothing else, so any pull request from the repo
+# itself may assume it (forks get no OIDC token).
+data "aws_iam_policy_document" "github_ci_assume" {
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["repo:${local.github_repo}:pull_request"]
+    }
+  }
+}
+
+resource "aws_iam_role" "github_ci" {
+  name                 = "zendcraft-github-ci"
+  description          = "Assumed by pull request CI to pull public ECR images with a login"
+  assume_role_policy   = data.aws_iam_policy_document.github_ci_assume.json
+  max_session_duration = 3600
+}
+
+data "aws_iam_policy_document" "public_ecr_pull" {
+  statement {
+    actions   = ["ecr-public:GetAuthorizationToken", "sts:GetServiceBearerToken"]
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_role_policy" "github_ci" {
+  name   = "public-ecr-pull"
+  role   = aws_iam_role.github_ci.id
+  policy = data.aws_iam_policy_document.public_ecr_pull.json
+}
+
+# The deploy builds the same image, so it logs in too.
+resource "aws_iam_role_policy" "github_deploy_public_ecr" {
+  name   = "public-ecr-pull"
+  role   = aws_iam_role.github_deploy.id
+  policy = data.aws_iam_policy_document.public_ecr_pull.json
+}

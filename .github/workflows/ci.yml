@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write # only for the public ECR login, see the backend job
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -31,6 +32,21 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
+
+      # Logged-in pulls from Amazon's public registry: anonymous ones from
+      # shared runners hit its rate limit. Forks get no OIDC token and pull
+      # anonymously.
+      - uses: aws-actions/configure-aws-credentials@v4
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        with:
+          role-to-assume: arn:aws:iam::476287788555:role/zendcraft-github-ci
+          aws-region: us-east-1
+
+      - uses: aws-actions/amazon-ecr-login@v2
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        with:
+          registry-type: public
+
       - run: docker build .
 
   frontend:
