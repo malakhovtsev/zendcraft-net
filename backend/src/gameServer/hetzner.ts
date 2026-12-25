@@ -10,7 +10,7 @@ const CACHE_MS = 20_000;
 
 let cached: { at: number; server: HetznerServer | null } | null = null;
 
-export async function findServer(token: string, name: string): Promise<HetznerServer | null> {
+export async function findServer(token: string, name: string, timeoutMs = 3000): Promise<HetznerServer | null> {
   if (cached && Date.now() - cached.at < CACHE_MS) {
     return cached.server;
   }
@@ -18,7 +18,7 @@ export async function findServer(token: string, name: string): Promise<HetznerSe
   const url = `https://api.hetzner.cloud/v1/servers?name=${encodeURIComponent(name)}`;
   const response = await fetch(url, {
     headers: { Authorization: `Bearer ${token}` },
-    signal: AbortSignal.timeout(3000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) {
     throw new Error(`Hetzner API answered ${response.status}`);
