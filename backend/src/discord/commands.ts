@@ -1,7 +1,7 @@
 import { PutParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { cleanMotd, getServerStatus } from '../gameServer/status';
 import { findServer } from '../gameServer/hetzner';
-import { gameServer } from '../config';
+import { findGameServer, gameServer, gameServers } from '../config';
 
 // Slash commands, as registered with Discord (see register.ts).
 export const COMMANDS = [
@@ -61,7 +61,8 @@ async function status(): Promise<Reply> {
 }
 
 async function wakeUp(interaction: Interaction): Promise<Reply> {
-  const server = await findServer(gameServer.hetznerToken, gameServer.name);
+  const target = findGameServer(wakeConfig.server) ?? gameServers[0];
+  const server = await findServer(gameServer.hetznerToken, target.hetznerName);
   if (server) {
     return say('The server is already awake (or waking up). Check `/status`.', true);
   }

@@ -51,6 +51,16 @@ resource "aws_s3_bucket_lifecycle_configuration" "world_backups" {
 # The game servers, the same list the wake workflow builds them from.
 locals {
   game_servers = jsondecode(file("${path.module}/../game-server/servers.json"))
+
+  # What the API and the bot need to check each one (GAME_SERVERS).
+  game_servers_json = jsonencode([for slug, s in local.game_servers : {
+    slug        = slug
+    label       = s.label
+    id          = s.id
+    host        = "${s.dnsHost}.zendcraft.net"
+    port        = s.port
+    hetznerName = s.hetzner.name
+  }])
 }
 
 # Each server runs outside AWS for hours or days, so it needs a long-lived key:

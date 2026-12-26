@@ -47,7 +47,7 @@ export const servers: ServerConfig[] = [
     headerImage: '/images/header/java-og.webp',
     region: { name: 'Germany', flag: 'DE' },
     // Hetzner's test server in Falkenstein, the game server's datacenter.
-    status: { kind: 'live', api: '/api/java-server-status', pingUrl: 'https://fsn1-speed.hetzner.com/', pingPlace: 'Germany' },
+    status: { kind: 'live', api: '/api/servers/classic', pingUrl: 'https://fsn1-speed.hetzner.com/', pingPlace: 'Germany' },
     details: [
       ['Version', '1.5.2'],
       ['Difficulty', 'NORMAL'],

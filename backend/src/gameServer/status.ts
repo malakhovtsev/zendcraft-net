@@ -1,4 +1,4 @@
-import { gameServer, javaServer } from '../config';
+import { gameServer, GameServerConfig, gameServers } from '../config';
 import { LegacyStatus, pingLegacy } from '../minecraft/legacyPing';
 import { findServer } from './hetzner';
 
@@ -14,22 +14,26 @@ export interface ServerStatus {
 }
 
 // Discord needs an answer within 3 s, so it passes shorter timeouts.
-export async function getServerStatus({ hetznerTimeoutMs = 3000, pingTimeoutMs = 5000 } = {}): Promise<ServerStatus> {
+export async function getServerStatus({
+  server = gameServers[0],
+  hetznerTimeoutMs = 3000,
+  pingTimeoutMs = 5000,
+}: { server?: GameServerConfig; hetznerTimeoutMs?: number; pingTimeoutMs?: number } = {}): Promise<ServerStatus> {
   let createdAt: Date | null = null;
   if (gameServer.hetznerToken) {
     try {
-      const server = await findServer(gameServer.hetznerToken, gameServer.name, hetznerTimeoutMs);
+      const machine = await findServer(gameServer.hetznerToken, server.hetznerName, hetznerTimeoutMs);
       // No server: asleep. Answer right away instead of waiting for a ping
       // to an address nobody has anymore to time out.
-      if (!server) return { state: 'sleeping' };
-      createdAt = server.created;
+      if (!machine) return { state: 'sleeping' };
+      createdAt = machine.created;
     } catch (err) {
       console.warn('Hetzner lookup failed; falling back to the ping alone', err);
     }
   }
 
   try {
-    const ping = await pingLegacy(javaServer.host, javaServer.port, pingTimeoutMs);
+    const ping = await pingLegacy(server.host, server.port, pingTimeoutMs);
     return { state: 'online', ping };
   } catch {
     const justCreated = createdAt !== null && Date.now() - createdAt.getTime() < WAKE_GRACE_MS;

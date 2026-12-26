@@ -121,6 +121,7 @@ resource "aws_lambda_function" "discord" {
       JAVA_SERVER_PORT     = tostring(var.java_server_port)
       HCLOUD_READ_TOKEN    = var.hcloud_read_token
       GAME_SERVER_NAME     = "zendcraft-classic"
+      GAME_SERVERS         = local.game_servers_json
       WAKE_REPLY_PARAMETER = aws_ssm_parameter.discord_wake_reply.name
     }
   }

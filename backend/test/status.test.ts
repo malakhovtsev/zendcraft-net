@@ -2,10 +2,17 @@ import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const config = vi.hoisted(() => ({
-  javaServer: { host: 'game.test', port: 21337 },
-  gameServer: { hetznerToken: 'token', name: 'zendcraft-classic' },
-}));
+const config = vi.hoisted(() => {
+  const gameServers = [
+    { slug: 'classic', label: 'Classic', id: 'java-1.5.2', host: 'game.test', port: 21337, hetznerName: 'zendcraft-classic' },
+    { slug: 'survival', label: 'Survival', id: 'java-survival', host: 'survival.test', port: 25565, hetznerName: 'zendcraft-survival' },
+  ];
+  return {
+    gameServer: { hetznerToken: 'token', name: 'zendcraft-classic' },
+    gameServers,
+    findGameServer: (slug: string) => gameServers.find((s) => s.slug === slug),
+  };
+});
 vi.mock('../src/config', () => config);
 
 const findServer = vi.hoisted(() => vi.fn());
@@ -33,11 +40,11 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
-const status = async () => (await fetch(`${base}/api/java-server-status`)).json();
+const status = async () => (await fetch(`${base}/api/servers/classic`)).json();
 const ping = { protocolVersion: 61, version: '1.5.2', motd: '§aZendCraft§r.net', playersOnline: 2, playersMax: 20 };
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000);
 
-describe('GET /api/java-server-status', () => {
+describe('GET /api/servers/:slug', () => {
   it('is sleeping when the server does not exist, without pinging', async () => {
     findServer.mockResolvedValue(null);
     expect(await status()).toMatchObject({ state: 'sleeping', online: false, playerCount: 0 });
@@ -48,6 +55,8 @@ describe('GET /api/java-server-status', () => {
     findServer.mockResolvedValue({ status: 'running', created: minutesAgo(60) });
     pingLegacy.mockResolvedValue(ping);
     expect(await status()).toEqual({
+      slug: 'classic',
+      label: 'Classic',
       server: 'java-1.5.2',
       state: 'online',
       online: true,
@@ -80,5 +89,37 @@ describe('GET /api/java-server-status', () => {
     pingLegacy.mockRejectedValue(new Error('timed out'));
     expect(await status()).toMatchObject({ state: 'offline' });
     expect(findServer).not.toHaveBeenCalled();
+  });
+});
+
+describe('several servers', () => {
+  it('lists every server with its own status', async () => {
+    findServer.mockImplementation(async (_token: string, name: string) =>
+      name === 'zendcraft-classic' ? { status: 'running', created: minutesAgo(60) } : null,
+    );
+    pingLegacy.mockResolvedValue(ping);
+    const { servers } = await (await fetch(`${base}/api/servers`)).json();
+    expect(servers.map((s: { slug: string; state: string }) => [s.slug, s.state])).toEqual([
+      ['classic', 'online'],
+      ['survival', 'sleeping'],
+    ]);
+    expect(pingLegacy).toHaveBeenCalledWith('game.test', 21337, expect.any(Number));
+  });
+
+  it('checks the server asked for', async () => {
+    findServer.mockResolvedValue({ status: 'running', created: minutesAgo(60) });
+    pingLegacy.mockResolvedValue(ping);
+    expect(await (await fetch(`${base}/api/servers/survival`)).json()).toMatchObject({ slug: 'survival', state: 'online' });
+    expect(findServer).toHaveBeenCalledWith('token', 'zendcraft-survival', expect.any(Number));
+    expect(pingLegacy).toHaveBeenCalledWith('survival.test', 25565, expect.any(Number));
+  });
+
+  it('answers 404 for an unknown server', async () => {
+    expect((await fetch(`${base}/api/servers/nope`)).status).toBe(404);
+  });
+
+  it('keeps the old Classic path for pages opened before', async () => {
+    findServer.mockResolvedValue(null);
+    expect(await (await fetch(`${base}/api/java-server-status`)).json()).toMatchObject({ slug: 'classic', state: 'sleeping' });
   });
 });
