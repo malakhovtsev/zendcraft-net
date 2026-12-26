@@ -102,7 +102,7 @@ data "aws_iam_policy_document" "github_deploy" {
   statement {
     sid       = "ReadGameServerSecrets"
     actions   = ["ssm:GetParameter"]
-    resources = [aws_ssm_parameter.game_server_backup_key.arn, aws_ssm_parameter.game_events_token.arn]
+    resources = concat([for p in aws_ssm_parameter.game_server_backup_key : p.arn], [aws_ssm_parameter.game_events_token.arn])
   }
 
   # Read the /wake-up reply to edit it, then clear it.

@@ -1,0 +1,13 @@
+{
+  "classic": {
+    "label": "Classic",
+    "id": "java-1.5.2",
+    "description": "Minecraft Java 1.5.2 server",
+    "hetzner": { "name": "zendcraft-classic", "type": "cx23", "location": "fsn1", "image": "ubuntu-24.04" },
+    "port": 21337,
+    "dnsHost": "java",
+    "javaPackage": "openjdk-8-jre-headless",
+    "memory": { "min": "1G", "max": "2G" },
+    "idleSeconds": 7200
+  }
+}

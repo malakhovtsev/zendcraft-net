@@ -154,7 +154,7 @@ describe('/wake-up', () => {
     expect(edit!.content).toContain('Waking up!');
     const [url, init] = fetchSpy!.mock.calls.find(([u]) => String(u).includes('github'))!;
     expect(url).toBe('https://api.github.com/repos/malakhovtsev/zendcraft-net/actions/workflows/game-server-wake.yml/dispatches');
-    expect(JSON.parse(init!.body as string)).toEqual({ ref: 'main' });
+    expect(JSON.parse(init!.body as string)).toEqual({ ref: 'main', inputs: { server: 'classic' } });
   });
 
   it('leaves the reply token for the workflow before starting it', async () => {
@@ -164,7 +164,7 @@ describe('/wake-up', () => {
     const put = mocks.ssmSend.mock.calls[0][0].input;
     expect(put.Name).toBe('/zendcraft/discord/wake-reply');
     expect(put.Type).toBe('SecureString');
-    expect(JSON.parse(put.Value)).toMatchObject({ token: expect.any(String), applicationId: expect.any(String) });
+    expect(JSON.parse(put.Value)).toMatchObject({ server: 'classic', token: expect.any(String), applicationId: expect.any(String) });
     // Saved before the workflow can look for it
     const github = fetchSpy!.mock.invocationCallOrder[fetchSpy!.mock.calls.findIndex(([u]) => String(u).includes('github'))];
     expect(mocks.ssmSend.mock.invocationCallOrder[0]).toBeLessThan(github);

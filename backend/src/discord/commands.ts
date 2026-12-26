@@ -39,6 +39,8 @@ export const wakeConfig = {
   githubToken: process.env.GITHUB_WAKE_TOKEN || '',
   repo: process.env.GITHUB_REPO || 'malakhovtsev/zendcraft-net',
   workflow: process.env.WAKE_WORKFLOW || 'game-server-wake.yml',
+  // Which server in game-server/servers.json /wake-up builds
+  server: process.env.WAKE_SERVER || 'classic',
 };
 
 async function status(): Promise<Reply> {
@@ -72,6 +74,7 @@ async function wakeUp(interaction: Interaction): Promise<Reply> {
           Type: 'SecureString',
           Overwrite: true,
           Value: JSON.stringify({
+            server: wakeConfig.server,
             applicationId: interaction.application_id,
             token: interaction.token, // valid for 15 minutes
             at: new Date().toISOString(),
@@ -92,7 +95,7 @@ async function wakeUp(interaction: Interaction): Promise<Reply> {
       Accept: 'application/vnd.github+json',
       'User-Agent': 'zendcraft-discord',
     },
-    body: JSON.stringify({ ref: 'main' }),
+    body: JSON.stringify({ ref: 'main', inputs: { server: wakeConfig.server } }),
     signal: AbortSignal.timeout(2000),
   });
   if (!response.ok) {

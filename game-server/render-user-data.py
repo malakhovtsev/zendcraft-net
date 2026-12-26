@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Print the cloud-init user data that turns a fresh Ubuntu server into the
-game server: Java 8, Minecraft as a locked-down service, firewall, the world
-restored from S3, DNS pointed at the new address, and the idle timer.
+"""Print the cloud-init user data that turns a fresh Ubuntu server into one
+of the game servers in servers.json: its Java, Minecraft as a locked-down
+service, firewall, the world restored from S3, DNS pointed at the new
+address, and the idle timer.
+
+Usage: render-user-data.py <server>   (a key of servers.json, e.g. classic)
 
 Secrets come from the environment and end up only in the user data, which on
 the server is readable by root alone.
@@ -21,13 +24,9 @@ SETTINGS = {
     "AWS_ACCESS_KEY_ID": "BACKUP_ACCESS_KEY_ID",
     "AWS_SECRET_ACCESS_KEY": "BACKUP_SECRET_ACCESS_KEY",
     "BACKUP_BUCKET": "BACKUP_BUCKET",
-    "BACKUP_PREFIX": "BACKUP_PREFIX",
     "HCLOUD_TOKEN": "HCLOUD_TOKEN",
-    "DDNS_HOST": "DDNS_HOST",
     "DDNS_DOMAIN": "DDNS_DOMAIN",
     "DDNS_PASSWORD": "DDNS_PASSWORD",
-    "IDLE_SECONDS": "IDLE_SECONDS",
-    "GAME_PORT": "GAME_PORT",
 }
 
 # Passed on when set, skipped when not.
@@ -75,12 +74,46 @@ def file(path, content, mode="0644"):
     }
 
 
+def load_server(slug):
+    servers = json.loads((HERE / "servers.json").read_text())
+    if slug not in servers:
+        sys.exit(f"unknown server {slug!r}; servers.json has: {', '.join(servers)}")
+    return servers[slug]
+
+
+def unit(path, server):
+    """A systemd unit with this server's values in its @PLACEHOLDERS@."""
+    text = path.read_text()
+    for key, value in {
+        "DESCRIPTION": server["description"],
+        "MEMORY_MIN": server["memory"]["min"],
+        "MEMORY_MAX": server["memory"]["max"],
+    }.items():
+        text = text.replace(f"@{key}@", value)
+    return text
+
+
 def main():
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    server = load_server(sys.argv[1])
     missing = [var for var in SETTINGS.values() if not os.environ.get(var)]
     if missing:
         sys.exit(f"missing environment variables: {', '.join(missing)}")
     env_file = "".join(f"{name}={os.environ[var]}\n" for name, var in SETTINGS.items())
     env_file += "".join(f"{name}={os.environ[var]}\n" for name, var in OPTIONAL_SETTINGS.items() if os.environ.get(var))
+    # This server's own values
+    env_file += "".join(
+        f"{name}={value}\n"
+        for name, value in {
+            "SERVER_ID": server["id"],
+            "SERVER_LABEL": server["label"],
+            "BACKUP_PREFIX": server["id"],
+            "DDNS_HOST": server["dnsHost"],
+            "GAME_PORT": server["port"],
+            "IDLE_SECONDS": server["idleSeconds"],
+        }.items()
+    )
 
     units = sorted((HERE / "systemd").iterdir())
     write_files = [
@@ -88,13 +121,13 @@ def main():
         file("/etc/zendcraft/guard.nft", GUARD_NFT, "0600"),
         file("/etc/systemd/system/zendcraft-guard.service", GUARD_UNIT),
         file("/usr/local/bin/zendcraft", (HERE / "zendcraft.py").read_text(), "0700"),
-        *(file(f"/etc/systemd/system/{u.name}", u.read_text()) for u in units),
+        *(file(f"/etc/systemd/system/{u.name}", unit(u, server)) for u in units),
     ]
 
-    port = os.environ["GAME_PORT"]
+    port = server["port"]
     config = {
         "package_update": True,
-        "packages": ["openjdk-8-jre-headless", "python3-boto3", "ufw", "nftables"],
+        "packages": [server["javaPackage"], "python3-boto3", "ufw", "nftables"],
         "write_files": write_files,
         "runcmd": [
             "chmod 0700 /etc/zendcraft",
