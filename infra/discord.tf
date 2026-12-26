@@ -149,6 +149,7 @@ resource "aws_lambda_function" "discord" {
       GAME_SERVERS             = local.game_servers_json
       WAKE_REPLY_PARAMETER     = aws_ssm_parameter.discord_wake_reply.name
       TABLE_NAME               = aws_dynamodb_table.main.name
+      BACKUP_BUCKET            = aws_s3_bucket.world_backups.bucket
       DISCORD_ADMIN_CHANNEL_ID = var.discord_admin_channel_id
     }
   }
