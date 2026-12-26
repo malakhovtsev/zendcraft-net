@@ -31,6 +31,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -54,6 +55,10 @@ LABEL = "Classic"
 LIVE_KEY = "live/java-1.5.2.json"  # in SITE_BUCKET, read by the site's map
 INFO_KEY = "info/java-1.5.2.json"  # in SITE_BUCKET: version, difficulty... for the site
 LIVE_EVERY = 15  # seconds between looks at the player files (they change at autosave, ~45 s)
+NICKNAME = re.compile(r"[A-Za-z0-9_]{1,16}")  # all a console command ever gets from Discord
+# Who's on, from server.log as the agent reads it; shared with the command
+# listener, which needs it for /kick.
+ONLINE = set()
 
 
 def load_env():
@@ -418,10 +423,146 @@ def send_events(events):
         r.read()
 
 
+# --- admin commands from Discord ---------------------------------------------
+# The bot leaves /whitelist and /kick on this server's SQS queue; they're run
+# on the console here, and the result edited into the admin's Discord reply.
+
+
+def read_names(text_file, json_file):
+    """Names in a player list: modern servers keep JSON, old ones text."""
+    path = SERVER_DIR / json_file
+    if path.exists():
+        return sorted({p["name"] for p in json.loads(path.read_text() or "[]")}, key=str.lower)
+    path = SERVER_DIR / text_file
+    if not path.exists():
+        return []
+    lines = (line.strip() for line in path.read_text(errors="replace").splitlines())
+    # banned-players.txt: name|created|source|expires|reason
+    return sorted({line.split("|")[0] for line in lines if line and not line.startswith("#")}, key=str.lower)
+
+
+def whitelist():
+    return read_names("white-list.txt", "whitelist.json")
+
+
+def players_lists():
+    return {
+        "whitelist": whitelist(),
+        "ops": read_names("ops.txt", "ops.json"),
+        "banned": read_names("banned-players.txt", "banned-players.json"),
+        "at": now_iso(),
+    }
+
+
+def publish_players():
+    """For /whitelist show and /check while the server sleeps. Kept with the
+    backups, which are private: these are real names."""
+    s3().put_object(
+        Bucket=env("BACKUP_BUCKET"),
+        Key=env("BACKUP_PREFIX").rstrip("/") + "/players.json",
+        Body=json.dumps(players_lists()).encode(),
+        ContentType="application/json",
+    )
+
+
+def wait_for(check, seconds=10):
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        if check():
+            return True
+        time.sleep(0.5)
+    return check()
+
+
+def run_command(message):
+    command, player = message.get("command"), str(message.get("player", ""))
+    if not NICKNAME.fullmatch(player):
+        return "⚠️ That isn't a Minecraft nickname."
+    lower = player.lower()
+    listed = lambda: lower in (n.lower() for n in whitelist())  # noqa: E731
+    if command == "whitelist-add":
+        if listed():
+            return f"**{player}** was already on {LABEL}'s whitelist."
+        console(f"whitelist add {player}")
+        return f"✅ **{player}** is on {LABEL}'s whitelist." if wait_for(listed) else f"⚠️ Sent to {LABEL}, but {player} isn't on its whitelist yet."
+    if command == "whitelist-remove":
+        if not listed():
+            return f"**{player}** wasn't on {LABEL}'s whitelist."
+        console(f"whitelist remove {player}")
+        done = wait_for(lambda: not listed())
+        on = any(n.lower() == lower for n in ONLINE)
+        note = f" They're still on; `/kick` them to make them leave." if done and on else ""
+        return (f"✅ **{player}** is off {LABEL}'s whitelist." + note) if done else f"⚠️ Sent to {LABEL}, but {player} is still on its whitelist."
+    if command == "kick":
+        name = next((n for n in list(ONLINE) if n.lower() == lower), None)
+        if not name:
+            return f"**{player}** isn't on {LABEL} right now."
+        console(f"kick {name}")
+        return f"👢 Kicked **{name}** from {LABEL}." if wait_for(lambda: name not in ONLINE) else f"⚠️ Sent to {LABEL}, but {name} still looks online."
+    return "⚠️ The server doesn't know that command."
+
+
+def edit_reply(reply, content):
+    """Edits the admin's /whitelist or /kick reply (its token lasts 15 minutes)."""
+    if not reply:
+        return
+    app, token = str(reply.get("applicationId", "")), str(reply.get("token", ""))
+    if not re.fullmatch(r"[0-9]+", app) or not re.fullmatch(r"[A-Za-z0-9_.-]+", token):
+        return
+    request = urllib.request.Request(
+        f"https://discord.com/api/v10/webhooks/{app}/{token}/messages/@original",
+        data=json.dumps({"content": content, "allowed_mentions": {"parse": []}}).encode(),
+        headers={"Content-Type": "application/json", "User-Agent": "zendcraft (https://zendcraft.net)"},
+        method="PATCH",
+    )
+    try:
+        urllib.request.urlopen(request, timeout=10).close()
+    except Exception as e:  # noqa: BLE001 - the command ran; only the reply is lost
+        log(f"Editing the Discord reply failed: {e}")
+
+
+def command_listener():
+    queue = os.environ.get("COMMAND_QUEUE")
+    if not queue:
+        log("No COMMAND_QUEUE; not taking admin commands")
+        return
+    import boto3
+
+    sqs = boto3.client("sqs", region_name=env("AWS_REGION"))
+    port = int(os.environ.get("GAME_PORT", "21337"))
+    url = None
+    published = False
+    while True:
+        try:
+            # The console only works once Minecraft is up.
+            player_count(port)
+            if not published:
+                publish_players()
+                published = True
+            url = url or sqs.get_queue_url(QueueName=queue)["QueueUrl"]
+            for m in sqs.receive_message(QueueUrl=url, WaitTimeSeconds=20, MaxNumberOfMessages=1).get("Messages", []):
+                # Deleted first: a command that crashes the agent mustn't run again and again.
+                sqs.delete_message(QueueUrl=url, ReceiptHandle=m["ReceiptHandle"])
+                message = json.loads(m["Body"])
+                try:
+                    result = run_command(message)
+                except Exception as e:  # noqa: BLE001 - reported to the admin
+                    result = f"⚠️ That failed on {LABEL}: {e}"
+                log(f"Admin command {message.get('command')}: {result}")
+                if str(message.get("command", "")).startswith("whitelist"):
+                    publish_players()
+                edit_reply(message.get("reply"), result)
+        except Exception as e:  # noqa: BLE001 - Minecraft starting, network; tried again
+            log(f"Command listener waiting: {e}")
+            time.sleep(10)
+
+
 def agent():
     """Follows server.log and reports play events. The offset only moves on
     once the site has accepted them, so nothing is lost across restarts or
-    outages; the site ignores events it has already seen."""
+    outages; the site ignores events it has already seen. Also takes admin
+    commands from Discord, in a thread of its own."""
+    threading.Thread(target=command_listener, daemon=True).start()
     if not os.environ.get("GAME_EVENTS_TOKEN"):
         log("No GAME_EVENTS_TOKEN; not reporting play events")
         while True:  # stay up so systemd doesn't restart it in a loop
@@ -432,7 +573,7 @@ def agent():
     retry_at = 0.0
     # Who's on, from the log as it's read. Live positions are only published
     # while this isn't empty; when it empties, once more to clear the map.
-    online = set()
+    online = ONLINE
     live = bool(os.environ.get("SITE_BUCKET"))
     published = None
     next_live = 0.0

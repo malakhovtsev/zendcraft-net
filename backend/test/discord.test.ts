@@ -8,6 +8,26 @@ const mocks = vi.hoisted(() => ({
   ssmSend: vi.fn(),
   listOnline: vi.fn(),
   listSessions: vi.fn(),
+  sqsSend: vi.fn(),
+  s3Send: vi.fn(),
+}));
+
+vi.mock('@aws-sdk/client-sqs', () => ({
+  SQSClient: class {
+    send = mocks.sqsSend;
+  },
+  SendMessageCommand: class {
+    constructor(public input: { QueueUrl: string; MessageBody: string }) {}
+  },
+}));
+
+vi.mock('@aws-sdk/client-s3', () => ({
+  S3Client: class {
+    send = mocks.s3Send;
+  },
+  GetObjectCommand: class {
+    constructor(public input: { Bucket: string; Key: string }) {}
+  },
 }));
 
 vi.mock('../src/sessions/store', () => ({ listOnline: mocks.listOnline, listSessions: mocks.listSessions }));
@@ -30,13 +50,18 @@ vi.mock('@aws-sdk/client-lambda', () => ({
   },
 }));
 
+const SERVERS = vi.hoisted(() =>
+  [
+    { slug: 'classic', label: 'Classic', id: 'java-1.5.2', host: 'java.example', port: 21337, hetznerName: 'zendcraft-classic', discordCategoryId: 'cat-classic', wakeRoleId: 'role-classic' },
+    { slug: 'creative', label: 'Creative', id: 'java-creative', host: 'creative.example', port: 25565, hetznerName: 'zendcraft-creative', discordCategoryId: 'cat-creative', wakeRoleId: 'role-creative' },
+  ].map((s) => ({ ...s, commandQueueUrl: `https://sqs.example/${s.slug}` })),
+);
+
 vi.mock('../src/config', () => ({
   gameServer: { hetznerToken: 'hetzner-token', name: 'zendcraft-classic' },
   javaServer: { host: 'java.example', port: 21337 },
-  gameServers: [
-    { slug: 'classic', label: 'Classic', id: 'java-1.5.2', host: 'java.example', port: 21337, hetznerName: 'zendcraft-classic', discordCategoryId: 'cat-classic', wakeRoleId: 'role-classic' },
-    { slug: 'creative', label: 'Creative', id: 'java-creative', host: 'creative.example', port: 25565, hetznerName: 'zendcraft-creative', discordCategoryId: 'cat-creative', wakeRoleId: 'role-creative' },
-  ],
+  gameServers: SERVERS,
+  findGameServer: (slug: string) => SERVERS.find((s) => s.slug === slug),
 }));
 vi.mock('../src/gameServer/status', async (orig) => ({
   ...(await orig<typeof import('../src/gameServer/status')>()),
@@ -97,6 +122,9 @@ beforeEach(() => {
   adminConfig.channelId = 'admin-channel';
   mocks.listOnline.mockReset().mockResolvedValue([]);
   mocks.listSessions.mockReset().mockResolvedValue([]);
+  mocks.sqsSend.mockReset().mockResolvedValue({});
+  mocks.s3Send.mockReset().mockRejectedValue(Object.assign(new Error('missing'), { name: 'NoSuchKey' }));
+  adminConfig.backupBucket = 'backups';
 });
 
 describe('signature check', () => {
@@ -292,5 +320,86 @@ describe('admin commands', () => {
 
   it('formats durations', () => {
     expect([duration(20), duration(1200), duration(3600), duration(4800)]).toEqual(['1 min', '20 min', '1 h', '1 h 20 min']);
+  });
+});
+
+const sub = (command: string, subcommand: string | null, opts: Record<string, string>) => {
+  const options = Object.entries(opts).map(([name, value]) => ({ name, type: 3, value }));
+  return {
+    ...command_(command),
+    data: { name: command, options: subcommand ? [{ name: subcommand, type: 1, options }] : options },
+  };
+};
+const command_ = (name: string) => ({ ...command(name, [], null), channel_id: 'admin-channel' });
+const queued = () => JSON.parse(mocks.sqsSend.mock.calls[0][0].input.MessageBody);
+const playersJson = (lists: object) =>
+  mocks.s3Send.mockReset().mockResolvedValue({ Body: { transformToString: async () => JSON.stringify(lists) } });
+
+describe('/whitelist and /kick', () => {
+  it('need a server picked when there are several', async () => {
+    const { first } = await run(sub('whitelist', 'add', { nickname: 'Alex' }));
+    expect(first.data.content).toBe('Pick a server: Classic, Creative.');
+    expect(mocks.lambdaSend).not.toHaveBeenCalled();
+  });
+
+  it('refuse a bad nickname before anything reaches a console', async () => {
+    const { first } = await run(sub('kick', null, { nickname: 'Alex\nop Alex', server: 'classic' }));
+    expect(first.data.flags).toBe(64);
+    expect(mocks.lambdaSend).not.toHaveBeenCalled();
+  });
+
+  it('hand an awake server the command, after the reply shows', async () => {
+    mocks.findServer.mockResolvedValue({ status: 'running', created: new Date() });
+    const { edit, fetchSpy } = await run(sub('whitelist', 'add', { nickname: 'Alex', server: 'creative' }));
+    expect(edit!.content).toContain('Sending to **Creative**');
+    expect(mocks.findServer).toHaveBeenCalledWith('hetzner-token', 'zendcraft-creative');
+    expect(mocks.sqsSend.mock.calls[0][0].input.QueueUrl).toBe('https://sqs.example/creative');
+    expect(queued()).toMatchObject({ command: 'whitelist-add', player: 'Alex', reply: { applicationId: 'app-1', token: 'interaction-token' } });
+    // The server edits the reply with the result; ours must already be there
+    const editAt = fetchSpy!.mock.invocationCallOrder[0];
+    expect(editAt).toBeLessThan(mocks.sqsSend.mock.invocationCallOrder[0]);
+  });
+
+  it('queue a whitelist change for a sleeping server', async () => {
+    mocks.findServer.mockResolvedValue(null);
+    const { edit } = await run(sub('whitelist', 'remove', { nickname: 'Alex', server: 'classic' }));
+    expect(edit!.content).toContain('asleep; **Alex** comes off the whitelist when it next wakes');
+    expect(queued()).toMatchObject({ command: 'whitelist-remove', player: 'Alex', reply: null });
+  });
+
+  it("don't queue a kick for a sleeping server", async () => {
+    mocks.findServer.mockResolvedValue(null);
+    const { edit } = await run(sub('kick', null, { nickname: 'Alex', server: 'classic' }));
+    expect(edit!.content).toContain("nobody's on");
+    expect(mocks.sqsSend).not.toHaveBeenCalled();
+  });
+
+  it('say so when the command cannot be handed over', async () => {
+    mocks.findServer.mockResolvedValue({ status: 'running', created: new Date() });
+    mocks.sqsSend.mockRejectedValue(new Error('denied'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { fetchSpy } = await run(sub('kick', null, { nickname: 'Alex', server: 'classic' }));
+    const edits = fetchSpy!.mock.calls.filter(([url]) => String(url).includes('/webhooks/'));
+    expect(JSON.parse(edits.at(-1)![1]!.body as string).content).toContain('went wrong');
+  });
+
+  it('/whitelist show reads the list the server saved', async () => {
+    playersJson({ whitelist: ['alex', 'steve'], ops: [], banned: [], at: '2026-12-25T10:00:00Z' });
+    const { edit } = await run(sub('whitelist', 'show', { server: 'classic' }));
+    expect(mocks.s3Send.mock.calls[0][0].input).toEqual({ Bucket: 'backups', Key: 'java-1.5.2/players.json' });
+    expect(edit!.content).toContain("**Classic**'s whitelist, 2");
+    expect(edit!.content).toContain('alex, steve');
+  });
+
+  it('/check adds whitelisted, op and banned', async () => {
+    playersJson({ whitelist: ['steve'], ops: ['Steve'], banned: [], at: '2026-12-25T10:00:00Z' });
+    const { edit } = await run(admin('check', 'STEVE'));
+    expect(edit!.content).toContain('never played here. (whitelisted, op)');
+  });
+
+  it('replies never ping anyone', async () => {
+    const { fetchSpy } = await run(admin('list'));
+    const [, init] = fetchSpy!.mock.calls.find(([url]) => String(url).includes('/webhooks/'))!;
+    expect(JSON.parse(init!.body as string).allowed_mentions).toEqual({ parse: [] });
   });
 });

@@ -112,6 +112,8 @@ def main():
             "DDNS_HOST": server["dnsHost"],
             "GAME_PORT": server["port"],
             "IDLE_SECONDS": server["idleSeconds"],
+            # Admin commands from Discord (/whitelist, /kick)
+            "COMMAND_QUEUE": f"zendcraft-{sys.argv[1]}-commands",
         }.items()
     )
 
