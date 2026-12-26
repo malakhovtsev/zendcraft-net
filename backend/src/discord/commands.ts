@@ -87,8 +87,9 @@ async function status(interaction: Interaction): Promise<Reply> {
 async function wakeUp(interaction: Interaction): Promise<Reply> {
   const target = serverFor(interaction);
   if (!target) return say(`Use \`/wake-up\` in a server's channels: ${categories()}.`, true);
-  const machine = await findServer(gameServer.hetznerToken, target.hetznerName);
-  if (machine) {
+  // Not cached: a server that just started going to sleep must not look awake.
+  const machine = await findServer(gameServer.hetznerToken, target.hetznerName, 3000, 0);
+  if (machine && !machine.goingToSleep) {
     return say(`${target.label} is already awake (or waking up). Check \`/status\`.`, true);
   }
 
@@ -127,6 +128,12 @@ async function wakeUp(interaction: Interaction): Promise<Reply> {
   if (!response.ok) {
     console.error('Wake workflow dispatch failed', response.status, await response.text());
     return say("Couldn't start the server. Try again in a minute.", true);
+  }
+  if (machine?.goingToSleep) {
+    // The workflow waits for it to finish saving, then builds it again.
+    return say(
+      `☀️ **Waking up!** ${target.label} was just going to sleep, so it finishes saving its world first. This message changes when it's ready, usually in a few minutes.`,
+    );
   }
   return say('☀️ **Waking up!** This message changes when it\'s ready, usually in a couple of minutes.');
 }

@@ -214,9 +214,18 @@ describe('/wake-up', () => {
   it('wakes the server of the category it is used in', async () => {
     mocks.findServer.mockResolvedValue(null);
     const { fetchSpy } = await run(command('wake-up', ['role-creative'], 'cat-creative'));
-    expect(mocks.findServer).toHaveBeenCalledWith('hetzner-token', 'zendcraft-creative');
+    expect(mocks.findServer).toHaveBeenCalledWith('hetzner-token', 'zendcraft-creative', 3000, 0);
     const [, init] = fetchSpy!.mock.calls.find(([u]) => String(u).includes('github'))!;
     expect(JSON.parse(init!.body as string).inputs).toEqual({ server: 'creative' });
+  });
+
+  it('wakes a server that is going to sleep again, after it has saved', async () => {
+    mocks.findServer.mockResolvedValue({ status: 'running', created: new Date(), goingToSleep: true });
+    const { edit, fetchSpy } = await run(command('wake-up', ['role-classic']));
+    expect(edit!.content).toContain('finishes saving its world first');
+    expect(fetchSpy!.mock.calls.some(([url]) => String(url).includes('github'))).toBe(true);
+    // Asked Hetzner afresh, not from the cache
+    expect(mocks.findServer).toHaveBeenCalledWith('hetzner-token', 'zendcraft-classic', 3000, 0);
   });
 
   it('does nothing when the server already exists', async () => {

@@ -51,6 +51,12 @@ describe('GET /api/servers/:slug', () => {
     expect(pingLegacy).not.toHaveBeenCalled();
   });
 
+  it('is sleeping while the server saves its world and deletes itself', async () => {
+    findServer.mockResolvedValue({ status: 'running', created: minutesAgo(200), goingToSleep: true });
+    expect(await status()).toMatchObject({ state: 'sleeping' });
+    expect(pingLegacy).not.toHaveBeenCalled();
+  });
+
   it('is online with players, max and a MOTD without colour codes', async () => {
     findServer.mockResolvedValue({ status: 'running', created: minutesAgo(60) });
     pingLegacy.mockResolvedValue(ping);
