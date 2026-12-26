@@ -8,9 +8,11 @@ export interface HetznerServer {
 
 const CACHE_MS = 20_000;
 
-let cached: { at: number; server: HetznerServer | null } | null = null;
+// Per server name: one server's answer must never stand in for another's.
+const cache = new Map<string, { at: number; server: HetznerServer | null }>();
 
 export async function findServer(token: string, name: string, timeoutMs = 3000): Promise<HetznerServer | null> {
+  const cached = cache.get(name);
   if (cached && Date.now() - cached.at < CACHE_MS) {
     return cached.server;
   }
@@ -27,6 +29,6 @@ export async function findServer(token: string, name: string, timeoutMs = 3000):
   const body = (await response.json()) as { servers: { status: string; created: string }[] };
   const found = body.servers[0];
   const server = found ? { status: found.status, created: new Date(found.created) } : null;
-  cached = { at: Date.now(), server };
+  cache.set(name, { at: Date.now(), server });
   return server;
 }
