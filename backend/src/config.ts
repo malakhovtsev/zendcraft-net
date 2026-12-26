@@ -16,6 +16,33 @@ export const gameServer = {
   name: process.env.GAME_SERVER_NAME || 'zendcraft-classic',
 };
 
+// Every game server the API reports on: GAME_SERVERS is a JSON list that
+// Terraform builds from game-server/servers.json. Without it (local runs),
+// just Classic from the settings above.
+export interface GameServerConfig {
+  slug: string; // servers.json key, e.g. classic
+  label: string;
+  id: string; // e.g. java-1.5.2
+  host: string;
+  port: number;
+  hetznerName: string;
+}
+
+export const gameServers: GameServerConfig[] = process.env.GAME_SERVERS
+  ? JSON.parse(process.env.GAME_SERVERS)
+  : [
+      {
+        slug: 'classic',
+        label: 'Classic',
+        id: 'java-1.5.2',
+        host: javaServer.host,
+        port: javaServer.port,
+        hetznerName: gameServer.name,
+      },
+    ];
+
+export const findGameServer = (slug: string) => gameServers.find((s) => s.slug === slug);
+
 // Play sessions (DynamoDB), recorded from events the game server sends.
 export const sessions = {
   table: process.env.TABLE_NAME || 'zendcraft',

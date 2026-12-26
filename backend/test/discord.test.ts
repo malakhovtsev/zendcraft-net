@@ -29,6 +29,8 @@ vi.mock('@aws-sdk/client-lambda', () => ({
 vi.mock('../src/config', () => ({
   gameServer: { hetznerToken: 'hetzner-token', name: 'zendcraft-classic' },
   javaServer: { host: 'java.example', port: 21337 },
+  gameServers: [{ slug: 'classic', label: 'Classic', id: 'java-1.5.2', host: 'java.example', port: 21337, hetznerName: 'zendcraft-classic' }],
+  findGameServer: (slug: string) => (slug === 'classic' ? { slug, hetznerName: 'zendcraft-classic' } : undefined),
 }));
 vi.mock('../src/gameServer/status', async (orig) => ({
   ...(await orig<typeof import('../src/gameServer/status')>()),

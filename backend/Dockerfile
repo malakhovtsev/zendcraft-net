@@ -25,6 +25,6 @@ EXPOSE 3000
 # Any real status response counts, so the game server being down doesn't
 # mark the API unhealthy.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
-  CMD wget -qO- http://127.0.0.1:3000/api/java-server-status | grep -q '"online":' || exit 1
+  CMD wget -qO- http://127.0.0.1:3000/api/servers/classic | grep -q '"online":' || exit 1
 
 CMD ["node", "dist/index.js"]

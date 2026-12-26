@@ -41,7 +41,7 @@ browser ─ HTTPS ─ CloudFront ─ /api/discord/*  → Lambda (Discord bot: /s
 ```
 
 1. **Frontend:** A Next.js (TypeScript) site exported as static files to S3. `www.zendcraft.net` permanently redirects to `zendcraft.net` through a CloudFront Function. Every server page is built from [one config](frontend/src/config/servers.ts) by a shared component, so a new server starts as an entry there. Version, difficulty and game mode come from the server itself: on each wake its agent reads them from the server list ping and `server.properties` (and lists any mods) and publishes them for the page, which falls back to the config before a server's first wake. Server pages show signal bars from the visitor's real round trip to the game server's datacenter, timed in the browser against Hetzner's test server there.
-2. **API:** A Node.js/Express service that pings the 1.5.2 server with the pre-1.7 [server list ping](backend/src/minecraft/legacyPing.ts), implemented directly over TCP.
+2. **API:** A Node.js/Express service that reports every game server's status (`GET /api/servers`, or one with `/api/servers/:slug`), from the server list Terraform builds out of `servers.json`: asleep if Hetzner has no machine for it, otherwise from the pre-1.7 [server list ping](backend/src/minecraft/legacyPing.ts), implemented directly over TCP.
 3. **Edge:** CloudFront terminates TLS with an auto-renewing ACM certificate and forwards `/api/*` uncached to the backend.
 4. **Serverless backend:** The API image runs on AWS Lambda through [Lambda Web Adapter](https://github.com/awslabs/aws-lambda-web-adapter), so the same Express app and [Dockerfile](backend/Dockerfile) also run as a plain container. CloudFront reaches it through a Lambda function URL that only accepts requests signed by CloudFront (Origin Access Control), and it costs nothing while idle.
 5. **On-demand game server:** The 1.5.2 server only exists while people play. Between sessions there is no server at all, just its world in a versioned S3 bucket, so it costs close to nothing for most of the year.
@@ -87,7 +87,7 @@ To run the API from the same image Lambda runs:
 
 ```bash
 docker build -t zendcraft-api backend
-docker run --rm -p 3000:3000 --env-file backend/.env zendcraft-api   # http://localhost:3000/api/java-server-status
+docker run --rm -p 3000:3000 --env-file backend/.env zendcraft-api   # http://localhost:3000/api/servers
 ```
 
 ## License
