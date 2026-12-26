@@ -1,4 +1,7 @@
-import { GameServerConfig, gameServers } from '../config';
+import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { SendMessageCommand, SQSClient } from '@aws-sdk/client-sqs';
+import { GameServerConfig, findGameServer, gameServer, gameServers } from '../config';
+import { findServer } from '../gameServer/hetzner';
 import * as store from '../sessions/store';
 
 // Admin commands. They only run in the admin channel, which only admins can
@@ -9,6 +12,8 @@ import * as store from '../sessions/store';
 export const adminConfig = {
   // Empty turns the admin commands off.
   channelId: process.env.DISCORD_ADMIN_CHANNEL_ID || '',
+  // Where each server keeps players.json (whitelist, ops, bans), next to its backups
+  backupBucket: process.env.BACKUP_BUCKET || '',
 };
 
 const ADMINISTRATOR = String(1 << 3); // hidden from everyone else in the command list
@@ -22,26 +27,101 @@ const nameOption = {
   max_length: 16,
 };
 
-export const ADMIN_COMMANDS = [
-  {
-    name: 'list',
-    description: "Admins: who's on each server right now",
-    type: 1,
-    default_member_permissions: ADMINISTRATOR,
-  },
-  {
-    name: 'check',
-    description: 'Admins: is a player on now, and when did they last play?',
-    type: 1,
-    default_member_permissions: ADMINISTRATOR,
-    options: [nameOption],
-  },
-];
+// Registered from servers.json (see register.ts); without it, the only server.
+const serverOption = (servers: { slug: string; label: string }[]) => ({
+  name: 'server',
+  description: 'Which server (needed when there are several)',
+  type: 3,
+  required: false,
+  choices: servers.map((s) => ({ name: s.label, value: s.slug })),
+});
 
-export const isAdminCommand = (name?: string) => ADMIN_COMMANDS.some((c) => c.name === name);
+export function adminCommands(servers: { slug: string; label: string }[]) {
+  const server = serverOption(servers);
+  return [
+    {
+      name: 'list',
+      description: "Admins: who's on each server right now",
+      type: 1,
+      default_member_permissions: ADMINISTRATOR,
+    },
+    {
+      name: 'check',
+      description: 'Admins: is a player on now, when did they last play, are they whitelisted?',
+      type: 1,
+      default_member_permissions: ADMINISTRATOR,
+      options: [nameOption],
+    },
+    {
+      name: 'whitelist',
+      description: "Admins: a server's whitelist",
+      type: 1,
+      default_member_permissions: ADMINISTRATOR,
+      options: [
+        { name: 'add', description: 'Let a player in', type: 1, options: [nameOption, server] },
+        { name: 'remove', description: 'Take a player off the whitelist', type: 1, options: [nameOption, server] },
+        { name: 'show', description: "Who's on the whitelist", type: 1, options: [server] },
+      ],
+    },
+    {
+      name: 'kick',
+      description: 'Admins: kick a player off a server',
+      type: 1,
+      default_member_permissions: ADMINISTRATOR,
+      options: [nameOption, server],
+    },
+  ];
+}
+
+const ADMIN_NAMES = ['list', 'check', 'whitelist', 'kick'];
+export const isAdminCommand = (name?: string) => ADMIN_NAMES.includes(name ?? '');
 
 // The names Minecraft allows; anything else can't be a player.
 export const validName = (name: string) => /^[A-Za-z0-9_]{1,16}$/.test(name);
+
+interface Option {
+  name: string;
+  type?: number;
+  value?: string;
+  options?: Option[];
+}
+
+export interface AdminInteraction {
+  application_id: string;
+  token: string;
+  data?: { name: string; options?: Option[] };
+}
+
+// The options of the command, or of its subcommand (/whitelist add ...).
+function optionsOf(interaction: AdminInteraction) {
+  const top = interaction.data?.options ?? [];
+  const sub = top.find((o) => o.type === 1);
+  return { sub: sub?.name, options: sub ? (sub.options ?? []) : top };
+}
+
+export const option = (interaction: AdminInteraction, name: string) =>
+  optionsOf(interaction).options.find((o) => o.name === name)?.value ?? '';
+
+// The server an admin command is for: the one picked, or the only one.
+export function pickedServer(interaction: AdminInteraction): GameServerConfig | undefined {
+  const slug = option(interaction, 'server');
+  if (slug) return findGameServer(slug);
+  return gameServers.length === 1 ? gameServers[0] : undefined;
+}
+
+// Checks before the slow part; a message means refuse with it.
+export function adminProblem(interaction: AdminInteraction): string | null {
+  const command = interaction.data?.name;
+  const { sub } = optionsOf(interaction);
+  const needsName = command === 'check' || command === 'kick' || sub === 'add' || sub === 'remove';
+  if (needsName && !validName(option(interaction, 'nickname'))) {
+    return "That isn't a Minecraft nickname: up to 16 letters, digits and underscores.";
+  }
+  if ((command === 'whitelist' || command === 'kick') && !pickedServer(interaction)) {
+    return `Pick a server: ${gameServers.map((s) => s.label).join(', ')}.`;
+  }
+  return null;
+}
 
 const time = (iso: string) => `<t:${Math.floor(Date.parse(iso) / 1000)}:R>`; // "2 hours ago", in each reader's time zone
 
@@ -51,6 +131,32 @@ export function duration(seconds: number) {
   const hours = Math.floor(minutes / 60);
   return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
 }
+
+// --- players.json: the server's own lists, saved on each wake and change ---
+
+interface PlayerLists {
+  whitelist: string[];
+  ops: string[];
+  banned: string[];
+  at: string;
+}
+
+const s3 = new S3Client({});
+
+async function playerLists(server: GameServerConfig): Promise<PlayerLists | null> {
+  if (!adminConfig.backupBucket) return null;
+  try {
+    const object = await s3.send(new GetObjectCommand({ Bucket: adminConfig.backupBucket, Key: `${server.id}/players.json` }));
+    return JSON.parse(await object.Body!.transformToString()) as PlayerLists;
+  } catch (err) {
+    if ((err as Error).name === 'NoSuchKey') return null;
+    throw err;
+  }
+}
+
+const has = (names: string[] | undefined, name: string) => !!names?.some((n) => n.toLowerCase() === name.toLowerCase());
+
+// --- /list, /check: from the play sessions, so they work while servers sleep ---
 
 async function listOne(server: GameServerConfig) {
   const online = (await store.listOnline(server.id)).sort((a, b) => a.since.localeCompare(b.since));
@@ -64,17 +170,79 @@ export async function list() {
 
 async function checkOne(server: GameServerConfig, name: string) {
   const lower = name.toLowerCase();
-  const online = (await store.listOnline(server.id)).find((p) => p.player.toLowerCase() === lower);
-  if (online) return `**${server.label}**: on now, since ${time(online.since)}.`;
+  const [online, sessions, lists] = await Promise.all([
+    store.listOnline(server.id),
+    store.listSessions(server.id),
+    playerLists(server).catch(() => null),
+  ]);
+  const tags = lists
+    ? [has(lists.whitelist, name) ? 'whitelisted' : 'not whitelisted', ...(has(lists.ops, name) ? ['op'] : []), ...(has(lists.banned, name) ? ['banned'] : [])]
+    : [];
+  const suffix = tags.length ? ` (${tags.join(', ')})` : '';
 
-  const sessions = (await store.listSessions(server.id)).filter((s) => s.player.toLowerCase() === lower);
-  if (!sessions.length) return `**${server.label}**: never played here.`;
-  const last = sessions.reduce((a, b) => (a.end > b.end ? a : b));
-  const total = sessions.reduce((sum, s) => sum + s.seconds, 0);
-  return `**${server.label}**: last seen ${time(last.end)}; ${sessions.length} session${sessions.length === 1 ? '' : 's'}, ${duration(total)} in all.`;
+  const now = online.find((p) => p.player.toLowerCase() === lower);
+  if (now) return `**${server.label}**: on now, since ${time(now.since)}.${suffix}`;
+  const mine = sessions.filter((s) => s.player.toLowerCase() === lower);
+  if (!mine.length) return `**${server.label}**: never played here.${suffix}`;
+  const last = mine.reduce((a, b) => (a.end > b.end ? a : b));
+  const total = mine.reduce((sum, s) => sum + s.seconds, 0);
+  return `**${server.label}**: last seen ${time(last.end)}; ${mine.length} session${mine.length === 1 ? '' : 's'}, ${duration(total)} in all.${suffix}`;
 }
 
 export async function check(name: string) {
   const lines = await Promise.all(gameServers.map((s) => checkOne(s, name)));
   return [`**${name}**`, ...lines].join('\n');
+}
+
+// --- /whitelist, /kick: run on the server's console by its agent ---
+
+const sqs = new SQSClient({});
+
+export interface AdminReply {
+  content: string;
+  // Runs once the reply shows, so the server's edit can't come first.
+  after?: () => Promise<void>;
+}
+
+async function send(server: GameServerConfig, body: Record<string, unknown>) {
+  if (!server.commandQueueUrl) throw new Error(`no command queue for ${server.slug}`);
+  await sqs.send(new SendMessageCommand({ QueueUrl: server.commandQueueUrl, MessageBody: JSON.stringify(body) }));
+}
+
+async function showWhitelist(server: GameServerConfig): Promise<AdminReply> {
+  const lists = await playerLists(server);
+  if (!lists) return { content: `No whitelist saved for **${server.label}** yet; it's saved each time it wakes.` };
+  const names = lists.whitelist;
+  if (!names.length) return { content: `**${server.label}**'s whitelist is empty (as of ${time(lists.at)}).` };
+  return { content: `**${server.label}**'s whitelist, ${names.length} (as of ${time(lists.at)}): ${names.join(', ')}` };
+}
+
+export async function runOnServer(interaction: AdminInteraction): Promise<AdminReply> {
+  const server = pickedServer(interaction)!;
+  const { sub } = optionsOf(interaction);
+  if (interaction.data?.name === 'whitelist' && sub === 'show') return showWhitelist(server);
+
+  const player = option(interaction, 'nickname');
+  const command = interaction.data?.name === 'kick' ? 'kick' : `whitelist-${sub}`;
+  const awake = !!(await findServer(gameServer.hetznerToken, server.hetznerName));
+
+  if (!awake) {
+    if (command === 'kick') return { content: `**${server.label}** is asleep, so nobody's on.` };
+    // Waits on the queue; the agent runs it once Minecraft is up.
+    await send(server, { command, player, reply: null, at: new Date().toISOString() });
+    const verb = command === 'whitelist-add' ? 'gets added' : 'comes off the whitelist';
+    return { content: `😴 **${server.label}** is asleep; **${player}** ${verb} when it next wakes.` };
+  }
+
+  return {
+    content: `⏳ Sending to **${server.label}**…`,
+    after: () =>
+      send(server, {
+        command,
+        player,
+        // The agent edits this reply with the result (the token lasts 15 minutes).
+        reply: { applicationId: interaction.application_id, token: interaction.token },
+        at: new Date().toISOString(),
+      }),
+  };
 }

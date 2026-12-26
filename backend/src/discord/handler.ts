@@ -1,5 +1,5 @@
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
-import { handleCommand, Interaction, quickReply } from './commands';
+import { handleCommand, Interaction, quickReply, Reply } from './commands';
 import { isFromDiscord } from './verify';
 
 // Discord gives 3 s for the first answer, and asking Hetzner (Germany) and
@@ -56,20 +56,35 @@ export async function handler(event: UrlEvent | FollowUpEvent) {
   return json(200, { type: 5 });
 }
 
+const FAILED = 'Something went wrong. Try again in a minute.';
+
 async function followUp(interaction: Interaction) {
-  let content: string;
+  let reply: Reply | null = null;
   try {
-    content = (await handleCommand(interaction)).data.content ?? '';
+    reply = await handleCommand(interaction);
   } catch (err) {
     console.error('Command failed', err);
-    content = 'Something went wrong. Try again in a minute.';
   }
+  await editReply(interaction, reply?.data.content ?? FAILED);
 
+  // e.g. hand a command to the game server, which edits the reply itself
+  if (reply?.after) {
+    try {
+      await reply.after();
+    } catch (err) {
+      console.error('Command failed', err);
+      await editReply(interaction, FAILED);
+    }
+  }
+}
+
+async function editReply(interaction: Interaction, content: string) {
   const url = `https://discord.com/api/v10/webhooks/${interaction.application_id}/${interaction.token}/messages/@original`;
   const response = await fetch(url, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ content }),
+    // Player names in replies never ping anyone
+    body: JSON.stringify({ content, allowed_mentions: { parse: [] } }),
     signal: AbortSignal.timeout(5000),
   });
   if (!response.ok) console.error('Editing the reply failed', response.status, await response.text());

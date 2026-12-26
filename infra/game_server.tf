@@ -63,6 +63,8 @@ locals {
     # Discord: commands in this category act on this server; this role wakes it
     discordCategoryId = try(s.discord.categoryId, "")
     wakeRoleId        = try(s.discord.wakeRoleId, "")
+    # Where admin commands for it go
+    commandQueueUrl = aws_sqs_queue.game_server_commands[slug].url
   }])
 }
 
@@ -152,4 +154,31 @@ moved {
 
 output "world_backups_bucket" {
   value = aws_s3_bucket.world_backups.bucket
+}
+
+# Admin commands for a running server (/whitelist, /kick): the Discord bot
+# leaves them here and the server's agent picks them up and runs them on the
+# console. Commands sent while the server sleeps wait for its next wake.
+resource "aws_sqs_queue" "game_server_commands" {
+  for_each                  = local.game_servers
+  name                      = "zendcraft-${each.key}-commands"
+  message_retention_seconds = 14 * 24 * 3600
+  receive_wait_time_seconds = 20
+  sqs_managed_sse_enabled   = true
+}
+
+data "aws_iam_policy_document" "game_server_commands" {
+  for_each = local.game_servers
+
+  statement {
+    actions   = ["sqs:GetQueueUrl", "sqs:ReceiveMessage", "sqs:DeleteMessage"]
+    resources = [aws_sqs_queue.game_server_commands[each.key].arn]
+  }
+}
+
+resource "aws_iam_user_policy" "game_server_commands" {
+  for_each = local.game_servers
+  name     = "commands"
+  user     = aws_iam_user.game_server[each.key].name
+  policy   = data.aws_iam_policy_document.game_server_commands[each.key].json
 }

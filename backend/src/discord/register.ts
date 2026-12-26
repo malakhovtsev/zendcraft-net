@@ -3,7 +3,14 @@
 // backend/.env so the token never appears on a command line.
 //   npm run discord:register
 import 'dotenv/config';
-import { COMMANDS } from './commands';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { commandList } from './commands';
+
+// The servers admins can pick from, straight from servers.json.
+const servers = Object.entries(
+  JSON.parse(readFileSync(join(__dirname, '../../../game-server/servers.json'), 'utf8')) as Record<string, { label: string }>,
+).map(([slug, s]) => ({ slug, label: s.label }));
 
 const APP_ID = process.env.DISCORD_APP_ID || '1585920994466467862';
 const ENDPOINT = process.env.DISCORD_ENDPOINT || 'https://zendcraft.net/api/discord/interactions';
@@ -21,7 +28,7 @@ async function discord(method: string, path: string, body: unknown) {
 }
 
 async function main() {
-  const commands = (await discord('PUT', `/applications/${APP_ID}/commands`, COMMANDS)) as { name: string }[];
+  const commands = (await discord('PUT', `/applications/${APP_ID}/commands`, commandList(servers))) as { name: string }[];
   console.log(`Registered: ${commands.map((c) => '/' + c.name).join(', ')}`);
   // Discord sends a signed PING to the URL before accepting it.
   await discord('PATCH', '/applications/@me', { interactions_endpoint_url: ENDPOINT });

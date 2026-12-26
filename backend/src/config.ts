@@ -30,6 +30,7 @@ export interface GameServerConfig {
   // may wake it. Empty: not reachable that way.
   discordCategoryId?: string;
   wakeRoleId?: string;
+  commandQueueUrl?: string; // admin commands for its agent (/whitelist, /kick)
 }
 
 export const gameServers: GameServerConfig[] = process.env.GAME_SERVERS

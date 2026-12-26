@@ -94,16 +94,28 @@ resource "aws_iam_role_policy" "discord_wake_reply" {
   policy = data.aws_iam_policy_document.discord_wake_reply.json
 }
 
-# /list and /check read the play sessions; nothing else in the table.
+# Admin commands: /list and /check read the play sessions (nothing else in
+# the table); /whitelist and /kick go to the servers' command queues; the
+# servers' player lists (whitelist, ops, bans) are read from their backups.
 data "aws_iam_policy_document" "discord_table" {
   statement {
     actions   = ["dynamodb:Query"]
     resources = [aws_dynamodb_table.main.arn]
   }
+
+  statement {
+    actions   = ["sqs:SendMessage"]
+    resources = [for q in aws_sqs_queue.game_server_commands : q.arn]
+  }
+
+  statement {
+    actions   = ["s3:GetObject"]
+    resources = ["${aws_s3_bucket.world_backups.arn}/*/players.json"]
+  }
 }
 
 resource "aws_iam_role_policy" "discord_table" {
-  name   = "read-sessions"
+  name   = "admin-commands"
   role   = aws_iam_role.discord.id
   policy = data.aws_iam_policy_document.discord_table.json
 }

@@ -2,31 +2,31 @@ import { PutParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { cleanMotd, getServerStatus } from '../gameServer/status';
 import { findServer } from '../gameServer/hetzner';
 import { GameServerConfig, gameServer, gameServers } from '../config';
-import { ADMIN_COMMANDS, adminConfig, check, isAdminCommand, list, validName } from './admin';
+import { adminCommands, adminConfig, adminProblem, check, isAdminCommand, list, option, runOnServer } from './admin';
 
 // Slash commands, as registered with Discord (see register.ts).
-export const COMMANDS = [
+export const commandList = (servers: { slug: string; label: string }[]) => [
   { name: 'status', description: "Is this channel's server up, and who is on? Elsewhere: every server.", type: 1 },
   { name: 'wake-up', description: "Wake this channel's server up. Ready in a couple of minutes.", type: 1 },
-  ...ADMIN_COMMANDS,
+  ...adminCommands(servers),
 ];
 
 export interface Interaction {
   type: number;
   application_id: string;
   token: string; // lets us edit the reply for 15 minutes, no bot token needed
-  data?: { name: string; options?: { name: string; value: string }[] };
+  data?: { name: string; options?: { name: string; type?: number; value?: string; options?: { name: string; value?: string }[] }[] };
   member?: { roles: string[]; user?: { id: string } };
   channel_id?: string;
   channel?: { parent_id?: string | null }; // the channel's category
 }
 
-const option = (interaction: Interaction, name: string) =>
-  interaction.data?.options?.find((o) => o.name === name)?.value ?? '';
 
 export interface Reply {
   type: 4 | 5; // 4: the answer itself, 5: "thinking...", the answer follows
   data: { content?: string; flags?: number };
+  // Runs after the reply is edited in (the background part only).
+  after?: () => Promise<void>;
 }
 
 const EPHEMERAL = 64; // only the person who ran the command sees it
@@ -139,11 +139,8 @@ export function quickReply(interaction: Interaction): Reply | null {
     if (!adminConfig.channelId || interaction.channel_id !== adminConfig.channelId) {
       return say('Admin commands only work in the admin channel.', true);
     }
-    const name = interaction.data?.name === 'check' ? option(interaction, 'nickname') : '';
-    if (interaction.data?.name === 'check' && !validName(name)) {
-      return say("That isn't a Minecraft nickname: up to 16 letters, digits and underscores.", true);
-    }
-    return null;
+    const problem = adminProblem(interaction);
+    return problem ? say(problem, true) : null;
   }
   switch (interaction.data?.name) {
     case 'status':
@@ -175,6 +172,11 @@ export async function handleCommand(interaction: Interaction): Promise<Reply> {
       return say(await list());
     case 'check':
       return say(await check(option(interaction, 'nickname')));
+    case 'whitelist':
+    case 'kick': {
+      const { content, after } = await runOnServer(interaction);
+      return { ...say(content), after };
+    }
     default:
       return say('Unknown command.', true);
   }
