@@ -2,21 +2,27 @@ import { PutParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { cleanMotd, getServerStatus } from '../gameServer/status';
 import { findServer } from '../gameServer/hetzner';
 import { GameServerConfig, gameServer, gameServers } from '../config';
+import { ADMIN_COMMANDS, adminConfig, check, isAdminCommand, list, validName } from './admin';
 
 // Slash commands, as registered with Discord (see register.ts).
 export const COMMANDS = [
   { name: 'status', description: "Is this channel's server up, and who is on? Elsewhere: every server.", type: 1 },
   { name: 'wake-up', description: "Wake this channel's server up. Ready in a couple of minutes.", type: 1 },
+  ...ADMIN_COMMANDS,
 ];
 
 export interface Interaction {
   type: number;
   application_id: string;
   token: string; // lets us edit the reply for 15 minutes, no bot token needed
-  data?: { name: string };
+  data?: { name: string; options?: { name: string; value: string }[] };
   member?: { roles: string[]; user?: { id: string } };
+  channel_id?: string;
   channel?: { parent_id?: string | null }; // the channel's category
 }
+
+const option = (interaction: Interaction, name: string) =>
+  interaction.data?.options?.find((o) => o.name === name)?.value ?? '';
 
 export interface Reply {
   type: 4 | 5; // 4: the answer itself, 5: "thinking...", the answer follows
@@ -128,6 +134,17 @@ async function wakeUp(interaction: Interaction): Promise<Reply> {
 // Checks that need no network, answered right away (privately). Returns null
 // when the command should go on to the slow part.
 export function quickReply(interaction: Interaction): Reply | null {
+  if (isAdminCommand(interaction.data?.name)) {
+    // The replies name players, so only where only admins can read them.
+    if (!adminConfig.channelId || interaction.channel_id !== adminConfig.channelId) {
+      return say('Admin commands only work in the admin channel.', true);
+    }
+    const name = interaction.data?.name === 'check' ? option(interaction, 'nickname') : '';
+    if (interaction.data?.name === 'check' && !validName(name)) {
+      return say("That isn't a Minecraft nickname: up to 16 letters, digits and underscores.", true);
+    }
+    return null;
+  }
   switch (interaction.data?.name) {
     case 'status':
       return null;
@@ -154,6 +171,10 @@ export async function handleCommand(interaction: Interaction): Promise<Reply> {
       return status(interaction);
     case 'wake-up':
       return wakeUp(interaction);
+    case 'list':
+      return say(await list());
+    case 'check':
+      return say(await check(option(interaction, 'nickname')));
     default:
       return say('Unknown command.', true);
   }

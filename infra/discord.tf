@@ -14,6 +14,12 @@ variable "discord_public_key" {
   default     = "5eb948c6e0c7345cb978f959a8f9d43ca67b752ff420946b007504d204f8fd80"
 }
 
+variable "discord_admin_channel_id" {
+  description = "ID of the admin-only channel (#admin-commands) where admin commands run, since their replies name players; empty turns them off"
+  type        = string
+  default     = ""
+}
+
 variable "github_wake_token" {
   description = "Fine-grained GitHub token with Actions: write on this repo only, to start workflows (wake, map render); empty turns /wake-up and map triggers off"
   type        = string
@@ -88,6 +94,20 @@ resource "aws_iam_role_policy" "discord_wake_reply" {
   policy = data.aws_iam_policy_document.discord_wake_reply.json
 }
 
+# /list and /check read the play sessions; nothing else in the table.
+data "aws_iam_policy_document" "discord_table" {
+  statement {
+    actions   = ["dynamodb:Query"]
+    resources = [aws_dynamodb_table.main.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "discord_table" {
+  name   = "read-sessions"
+  role   = aws_iam_role.discord.id
+  policy = data.aws_iam_policy_document.discord_table.json
+}
+
 resource "aws_cloudwatch_log_group" "discord" {
   name              = "/aws/lambda/${local.discord_function_name}"
   retention_in_days = 14
@@ -108,14 +128,16 @@ resource "aws_lambda_function" "discord" {
 
   environment {
     variables = {
-      DISCORD_PUBLIC_KEY   = var.discord_public_key
-      GITHUB_WAKE_TOKEN    = var.github_wake_token
-      JAVA_SERVER_HOST     = var.java_server_host
-      JAVA_SERVER_PORT     = tostring(var.java_server_port)
-      HCLOUD_READ_TOKEN    = var.hcloud_read_token
-      GAME_SERVER_NAME     = "zendcraft-classic"
-      GAME_SERVERS         = local.game_servers_json
-      WAKE_REPLY_PARAMETER = aws_ssm_parameter.discord_wake_reply.name
+      DISCORD_PUBLIC_KEY       = var.discord_public_key
+      GITHUB_WAKE_TOKEN        = var.github_wake_token
+      JAVA_SERVER_HOST         = var.java_server_host
+      JAVA_SERVER_PORT         = tostring(var.java_server_port)
+      HCLOUD_READ_TOKEN        = var.hcloud_read_token
+      GAME_SERVER_NAME         = "zendcraft-classic"
+      GAME_SERVERS             = local.game_servers_json
+      WAKE_REPLY_PARAMETER     = aws_ssm_parameter.discord_wake_reply.name
+      TABLE_NAME               = aws_dynamodb_table.main.name
+      DISCORD_ADMIN_CHANNEL_ID = var.discord_admin_channel_id
     }
   }
 

@@ -6,7 +6,11 @@ const mocks = vi.hoisted(() => ({
   findServer: vi.fn(),
   lambdaSend: vi.fn(),
   ssmSend: vi.fn(),
+  listOnline: vi.fn(),
+  listSessions: vi.fn(),
 }));
+
+vi.mock('../src/sessions/store', () => ({ listOnline: mocks.listOnline, listSessions: mocks.listSessions }));
 
 vi.mock('@aws-sdk/client-ssm', () => ({
   SSMClient: class {
@@ -46,6 +50,7 @@ process.env.DISCORD_PUBLIC_KEY = publicKeyHex;
 
 const { handler } = await import('../src/discord/handler');
 const { wakeConfig } = await import('../src/discord/commands');
+const { adminConfig, duration } = await import('../src/discord/admin');
 
 function signed(body: unknown, key = privateKey) {
   const raw = JSON.stringify(body);
@@ -89,6 +94,9 @@ beforeEach(() => {
   mocks.ssmSend.mockReset().mockResolvedValue({});
   wakeConfig.replyParameter = '';
   wakeConfig.githubToken = 'gh-token';
+  adminConfig.channelId = 'admin-channel';
+  mocks.listOnline.mockReset().mockResolvedValue([]);
+  mocks.listSessions.mockReset().mockResolvedValue([]);
 });
 
 describe('signature check', () => {
@@ -224,5 +232,65 @@ describe('/wake-up', () => {
     mocks.findServer.mockResolvedValue(null);
     vi.spyOn(console, 'error').mockImplementation(() => {});
     expect((await run(command('wake-up', ['role-classic']), 403)).edit!.content).toContain("Couldn't start");
+  });
+});
+
+const admin = (name: string, nickname?: string, channel = 'admin-channel') => ({
+  ...command(name, [], null),
+  channel_id: channel,
+  data: { name, ...(nickname === undefined ? {} : { options: [{ name: 'nickname', type: 3, value: nickname }] }) },
+});
+
+describe('admin commands', () => {
+  it('only run in the admin channel, so player names stay there', async () => {
+    const { first } = await run(admin('list', undefined, 'general'));
+    expect(first.data.flags).toBe(64);
+    expect(first.data.content).toContain('admin channel');
+    expect(mocks.listOnline).not.toHaveBeenCalled();
+  });
+
+  it('are off without an admin channel', async () => {
+    adminConfig.channelId = '';
+    const { first } = await run(admin('list', undefined, ''));
+    expect(first.data.flags).toBe(64);
+  });
+
+  it('/list names who is on, per server', async () => {
+    mocks.listOnline.mockImplementation(async (id: string) =>
+      id === 'java-1.5.2' ? [{ player: 'Steve', since: '2026-12-25T10:00:00Z' }] : [],
+    );
+    const { edit } = await run(admin('list'));
+    expect(edit!.content).toBe(`**Classic**: Steve (since <t:${Date.parse("2026-12-25T10:00:00Z") / 1000}:R>)\n**Creative**: nobody on.`);
+  });
+
+  it('/check finds the last session and the total, ignoring case', async () => {
+    mocks.listSessions.mockImplementation(async (id: string) =>
+      id === 'java-1.5.2'
+        ? [
+            { player: 'Steve', start: '2026-12-24T10:00:00Z', end: '2026-12-24T11:00:00Z', seconds: 3600 },
+            { player: 'Steve', start: '2026-12-25T10:00:00Z', end: '2026-12-25T10:20:00Z', seconds: 1200 },
+            { player: 'Alex', start: '2026-12-25T12:00:00Z', end: '2026-12-25T13:00:00Z', seconds: 3600 },
+          ]
+        : [],
+    );
+    const { edit } = await run(admin('check', 'steve'));
+    expect(edit!.content).toBe(
+      `**steve**\n**Classic**: last seen <t:${Date.parse("2026-12-25T10:20:00Z") / 1000}:R>; 2 sessions, 1 h 20 min in all.\n**Creative**: never played here.`,
+    );
+  });
+
+  it('/check says when someone is on now', async () => {
+    mocks.listOnline.mockResolvedValue([{ player: 'Steve', since: '2026-12-25T10:00:00Z' }]);
+    expect((await run(admin('check', 'Steve'))).edit!.content).toContain('on now');
+  });
+
+  it('/check refuses what cannot be a nickname', async () => {
+    const { first } = await run(admin('check', 'a b; op me'));
+    expect(first.data.flags).toBe(64);
+    expect(mocks.lambdaSend).not.toHaveBeenCalled();
+  });
+
+  it('formats durations', () => {
+    expect([duration(20), duration(1200), duration(3600), duration(4800)]).toEqual(['1 min', '20 min', '1 h', '1 h 20 min']);
   });
 });
