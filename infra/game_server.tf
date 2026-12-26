@@ -48,56 +48,93 @@ resource "aws_s3_bucket_lifecycle_configuration" "world_backups" {
   }
 }
 
-# The server runs outside AWS for hours or days, so it needs a long-lived key.
+# The game servers, the same list the wake workflow builds them from.
+locals {
+  game_servers = jsondecode(file("${path.module}/../game-server/servers.json"))
+}
+
+# Each server runs outside AWS for hours or days, so it needs a long-lived key:
+# one per server, so a server can only touch its own world and site files.
 # It can read and add backups but never delete one.
 resource "aws_iam_user" "game_server" {
-  name = "zendcraft-game-server"
+  for_each = local.game_servers
+  name     = "zendcraft-game-server-${each.key}"
 }
 
 data "aws_iam_policy_document" "game_server_backups" {
+  for_each = local.game_servers
+
   statement {
     actions   = ["s3:GetObject", "s3:GetObjectVersion", "s3:PutObject"]
-    resources = ["${aws_s3_bucket.world_backups.arn}/java-1.5.2/*"]
+    resources = ["${aws_s3_bucket.world_backups.arn}/${each.value.id}/*"]
   }
 }
 
-# While players are online, the server publishes where they are (no names)
-# for the site's map, and on each wake its version and difficulty: small
-# files, served through CloudFront.
+resource "aws_iam_user_policy" "game_server_backups" {
+  for_each = local.game_servers
+  name     = "world-backups"
+  user     = aws_iam_user.game_server[each.key].name
+  policy   = data.aws_iam_policy_document.game_server_backups[each.key].json
+}
+
+# While players are online, a server publishes where they are (no names) for
+# the site's map, and on each wake its version and difficulty: small files,
+# served through CloudFront.
 data "aws_iam_policy_document" "game_server_live_map" {
+  for_each = local.game_servers
+
   statement {
     actions = ["s3:PutObject"]
     resources = [
-      "${aws_s3_bucket.frontend.arn}/live/java-1.5.2.json",
-      "${aws_s3_bucket.frontend.arn}/info/java-1.5.2.json",
+      "${aws_s3_bucket.frontend.arn}/live/${each.value.id}.json",
+      "${aws_s3_bucket.frontend.arn}/info/${each.value.id}.json",
     ]
   }
 }
 
 resource "aws_iam_user_policy" "game_server_live_map" {
-  name   = "live-map"
-  user   = aws_iam_user.game_server.name
-  policy = data.aws_iam_policy_document.game_server_live_map.json
-}
-
-resource "aws_iam_user_policy" "game_server_backups" {
-  name   = "world-backups"
-  user   = aws_iam_user.game_server.name
-  policy = data.aws_iam_policy_document.game_server_backups.json
+  for_each = local.game_servers
+  name     = "live-map"
+  user     = aws_iam_user.game_server[each.key].name
+  policy   = data.aws_iam_policy_document.game_server_live_map[each.key].json
 }
 
 resource "aws_iam_access_key" "game_server" {
-  user = aws_iam_user.game_server.name
+  for_each = local.game_servers
+  user     = aws_iam_user.game_server[each.key].name
 }
 
-# Where the wake workflow picks the key up to hand it to a new server.
+# Where the wake workflow picks a server's key up to hand it to the new server.
 resource "aws_ssm_parameter" "game_server_backup_key" {
-  name = "/zendcraft/game-server/backup-key"
-  type = "SecureString"
+  for_each = local.game_servers
+  name     = "/zendcraft/game-server/${each.key}/backup-key"
+  type     = "SecureString"
   value = jsonencode({
-    access_key_id     = aws_iam_access_key.game_server.id
-    secret_access_key = aws_iam_access_key.game_server.secret
+    access_key_id     = aws_iam_access_key.game_server[each.key].id
+    secret_access_key = aws_iam_access_key.game_server[each.key].secret
   })
+}
+
+# Classic's resources from before there was a list.
+moved {
+  from = aws_iam_user.game_server
+  to   = aws_iam_user.game_server["classic"]
+}
+moved {
+  from = aws_iam_user_policy.game_server_backups
+  to   = aws_iam_user_policy.game_server_backups["classic"]
+}
+moved {
+  from = aws_iam_user_policy.game_server_live_map
+  to   = aws_iam_user_policy.game_server_live_map["classic"]
+}
+moved {
+  from = aws_iam_access_key.game_server
+  to   = aws_iam_access_key.game_server["classic"]
+}
+moved {
+  from = aws_ssm_parameter.game_server_backup_key
+  to   = aws_ssm_parameter.game_server_backup_key["classic"]
 }
 
 output "world_backups_bucket" {

@@ -1,5 +1,5 @@
 [Unit]
-Description=Minecraft Java 1.5.2 server
+Description=@DESCRIPTION@
 Requires=minecraft.socket
 After=minecraft.socket network-online.target
 Wants=network-online.target
@@ -13,14 +13,14 @@ WorkingDirectory=/srv/minecraft
 StandardInput=socket
 StandardOutput=journal
 StandardError=journal
-ExecStart=/usr/bin/java -Xms1G -Xmx2G -jar minecraft_server.jar nogui
+ExecStart=/usr/bin/java -Xms@MEMORY_MIN@ -Xmx@MEMORY_MAX@ -jar minecraft_server.jar nogui
 # "stop" saves the world and exits; wait for that instead of killing it.
 ExecStop=+/bin/sh -c 'echo stop > /run/minecraft.stdin; while kill -0 $MAINPID 2>/dev/null; do sleep 1; done'
 TimeoutStopSec=120
 Restart=on-failure
 RestartSec=10
 
-# A 2013 server binary: give it nothing beyond its own folder.
+# Old server binaries (Classic's is from 2013): nothing beyond its own folder.
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/srv/minecraft

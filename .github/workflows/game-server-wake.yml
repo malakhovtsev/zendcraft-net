@@ -1,30 +1,31 @@
 name: Wake Game Server
 
-# Builds the Java 1.5.2 server from scratch on Hetzner and restores its world
-# from S3. It puts itself back to sleep (backup, then delete) once nobody has
-# played for IDLE_SECONDS.
+# Builds one of the game servers in game-server/servers.json from scratch on
+# Hetzner and restores its world from S3. It puts itself back to sleep
+# (backup, then delete) once nobody has played for its idleSeconds.
 on:
   workflow_dispatch:
+    inputs:
+      server:
+        description: Which server (a key of game-server/servers.json)
+        default: classic
+        type: string
 
 permissions:
   id-token: write
   contents: read
 
+# One wake at a time per server; different servers can wake together.
 concurrency:
-  group: game-server
+  group: game-server-${{ inputs.server || 'classic' }}
   cancel-in-progress: false
 
 env:
   AWS_REGION: us-east-2
   DEPLOY_ROLE_ARN: arn:aws:iam::476287788555:role/zendcraft-github-deploy
   HCLOUD_VERSION: v1.72.1
-  SERVER_NAME: zendcraft-classic
-  SERVER_TYPE: cx23
-  SERVER_LOCATION: fsn1
-  SERVER_IMAGE: ubuntu-24.04
   SSH_KEY: macbook
-  GAME_PORT: '21337'
-  IDLE_SECONDS: '7200'
+  SERVER: ${{ inputs.server || 'classic' }}
 
 jobs:
   wake:
@@ -35,6 +36,23 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Load the server's settings
+        run: |
+          s=$(jq -e --arg s "$SERVER" '.[$s]' game-server/servers.json) || {
+            echo "Unknown server '$SERVER'; game-server/servers.json has: $(jq -r 'keys | join(", ")' game-server/servers.json)" >&2
+            exit 1
+          }
+          {
+            echo "SERVER_LABEL=$(jq -r .label <<< "$s")"
+            echo "SERVER_NAME=$(jq -r .hetzner.name <<< "$s")"
+            echo "SERVER_TYPE=$(jq -r .hetzner.type <<< "$s")"
+            echo "SERVER_LOCATION=$(jq -r .hetzner.location <<< "$s")"
+            echo "SERVER_IMAGE=$(jq -r .hetzner.image <<< "$s")"
+            echo "GAME_PORT=$(jq -r .port <<< "$s")"
+            echo "IDLE_SECONDS=$(jq -r .idleSeconds <<< "$s")"
+            echo "DNS_HOST=$(jq -r .dnsHost <<< "$s")"
+          } >> "$GITHUB_ENV"
 
       - name: Install hcloud
         working-directory: ${{ runner.temp }}
@@ -67,12 +85,10 @@ jobs:
           DISCORD_ADMIN_WEBHOOK_URL: ${{ secrets.DISCORD_ADMIN_WEBHOOK_URL }}
           BACKUP_REGION: ${{ env.AWS_REGION }}
           BACKUP_BUCKET: zendcraft-world-backups-476287788555
-          BACKUP_PREFIX: java-1.5.2
           SITE_BUCKET: zendcraft-site-476287788555
-          DDNS_HOST: java
           DDNS_DOMAIN: zendcraft.net
         run: |
-          key=$(aws ssm get-parameter --name /zendcraft/game-server/backup-key \
+          key=$(aws ssm get-parameter --name "/zendcraft/game-server/$SERVER/backup-key" \
             --with-decryption --query Parameter.Value --output text)
           BACKUP_ACCESS_KEY_ID=$(jq -r .access_key_id <<< "$key")
           BACKUP_SECRET_ACCESS_KEY=$(jq -r .secret_access_key <<< "$key")
@@ -85,7 +101,7 @@ jobs:
           echo "::add-mask::$GAME_EVENTS_TOKEN"
           export GAME_EVENTS_TOKEN
 
-          python3 game-server/render-user-data.py > "$RUNNER_TEMP/user-data"
+          python3 game-server/render-user-data.py "$SERVER" > "$RUNNER_TEMP/user-data"
           hcloud server create \
             --name "$SERVER_NAME" \
             --type "$SERVER_TYPE" \
@@ -93,6 +109,7 @@ jobs:
             --image "$SERVER_IMAGE" \
             --ssh-key "$SSH_KEY" \
             --label role=game-server \
+            --label server="$SERVER" \
             --user-data-from-file "$RUNNER_TEMP/user-data"
 
       - name: Wait for Minecraft
@@ -102,7 +119,7 @@ jobs:
           ip=$(hcloud server ip "$SERVER_NAME")
           for _ in $(seq 1 60); do
             if timeout 5 bash -c "exec 3<>/dev/tcp/$ip/$GAME_PORT" 2> /dev/null; then
-              echo "Minecraft is up at $ip (java.zendcraft.net)"
+              echo "Minecraft is up at $ip ($DNS_HOST.zendcraft.net)"
               exit 0
             fi
             sleep 10
@@ -121,8 +138,8 @@ jobs:
           reply=$(aws ssm get-parameter --name "$param" --with-decryption \
             --query Parameter.Value --output text 2> /dev/null || echo '{}')
           token=$(jq -r '.token // empty' <<< "$reply")
-          if [ -z "$token" ]; then
-            echo "Not started from /wake-up; nothing to update"
+          if [ -z "$token" ] || [ "$(jq -r '.server // "classic"' <<< "$reply")" != "$SERVER" ]; then
+            echo "Not started from /wake-up for $SERVER; nothing to update"
             exit 0
           fi
           echo "::add-mask::$token"
@@ -134,9 +151,9 @@ jobs:
           fi
           hours=$(( IDLE_SECONDS / 3600 ))
           if [ "$OUTCOME" = success ]; then
-            text="🟢 **Classic is up!** Hop on. It goes back to sleep after ${hours} hours without players."
+            text="🟢 **$SERVER_LABEL is up!** Hop on. It goes back to sleep after ${hours} hours without players."
           else
-            text="⚠️ **Classic didn't start** this time. It cleans itself up; try \`/wake-up\` again in a few minutes."
+            text="⚠️ **$SERVER_LABEL didn't start** this time. It cleans itself up; try \`/wake-up\` again in a few minutes."
           fi
           app=$(jq -r .applicationId <<< "$reply")
           curl -fsS -X PATCH -H 'Content-Type: application/json' \

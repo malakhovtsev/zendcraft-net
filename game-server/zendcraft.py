@@ -47,10 +47,13 @@ LOCK = Path("/run/zendcraft.lock")  # one backup or sleep at a time
 SERVER_LOG = SERVER_DIR / "server.log"
 LOG_OFFSET = STATE / "log-offset"  # how far into server.log has been reported
 EVENTS_URL = "https://zendcraft.net/api/game-events"
+# Which server this is (servers.json's id and label); set from
+# /etc/zendcraft/env by load_env().
+SERVER_ID = "java-1.5.2"
+LABEL = "Classic"
 LIVE_KEY = "live/java-1.5.2.json"  # in SITE_BUCKET, read by the site's map
 INFO_KEY = "info/java-1.5.2.json"  # in SITE_BUCKET: version, difficulty... for the site
 LIVE_EVERY = 15  # seconds between looks at the player files (they change at autosave, ~45 s)
-SERVER_ID = "java-1.5.2"
 
 
 def load_env():
@@ -59,6 +62,11 @@ def load_env():
         if line and not line.startswith("#"):
             key, _, value = line.partition("=")
             os.environ.setdefault(key, value)
+    global SERVER_ID, LABEL, LIVE_KEY, INFO_KEY
+    SERVER_ID = os.environ.get("SERVER_ID", SERVER_ID)
+    LABEL = os.environ.get("SERVER_LABEL", LABEL)
+    LIVE_KEY = f"live/{SERVER_ID}.json"
+    INFO_KEY = f"info/{SERVER_ID}.json"
 
 
 def env(name):
@@ -509,7 +517,7 @@ def player_count(port):
 
 def announce_up():
     if not RESTORED.exists():
-        announce("⚠️ **Classic woke up without its world** (restore failed). It will delete itself; nothing was lost.")
+        announce(f"⚠️ **{LABEL} woke up without its world** (restore failed). It will delete itself; nothing was lost.")
         return
     port = int(os.environ.get("GAME_PORT", "21337"))
     for _ in range(60):
@@ -518,7 +526,7 @@ def announce_up():
             return
         except Exception:  # noqa: BLE001 - still starting
             time.sleep(5)
-    announce("⚠️ **Classic's world was restored but Minecraft didn't answer within 5 minutes.** It deletes itself after the idle timeout.")
+    announce(f"⚠️ **{LABEL}'s world was restored but Minecraft didn't answer within 5 minutes.** It deletes itself after the idle timeout.")
 
 
 def idle_check():
@@ -557,7 +565,7 @@ def sleep():
     except Exception:
         # Never delete a server whose world isn't safely in S3.
         log("Backup failed; staying awake")
-        announce("⚠️ **Classic couldn't back up its world**, so it's staying awake until someone looks at it.")
+        announce(f"⚠️ **{LABEL} couldn't back up its world**, so it's staying awake until someone looks at it.")
         subprocess.run(["systemctl", "start", "minecraft.service", "zendcraft-idle.timer", "zendcraft-backup.timer"])
         raise
 
