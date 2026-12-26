@@ -25,7 +25,7 @@ export async function getServerStatus({
       const machine = await findServer(gameServer.hetznerToken, server.hetznerName, hetznerTimeoutMs);
       // No server: asleep. Answer right away instead of waiting for a ping
       // to an address nobody has anymore to time out.
-      if (!machine) return { state: 'sleeping' };
+      if (!machine || machine.goingToSleep) return { state: 'sleeping' };
       createdAt = machine.created;
     } catch (err) {
       console.warn('Hetzner lookup failed; falling back to the ping alone', err);

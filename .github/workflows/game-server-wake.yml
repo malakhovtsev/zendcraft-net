@@ -67,10 +67,25 @@ jobs:
       - name: Check whether it's already awake
         id: existing
         run: |
-          if hcloud server describe "$SERVER_NAME" > /dev/null 2>&1; then
-            echo "Already awake at $(hcloud server ip "$SERVER_NAME")"
-            echo "awake=true" >> "$GITHUB_OUTPUT"
+          state() { hcloud server describe "$SERVER_NAME" -o json 2>/dev/null | jq -r '.labels.state // "awake"'; }
+          # Going to sleep (saving its world, then deleting itself): wait
+          # until it's gone, so the new one restores that last backup.
+          if [ "$(state)" = sleeping ]; then
+            echo "Going to sleep; waking it again once its world is saved"
+            for _ in $(seq 60); do
+              [ "$(state)" = sleeping ] || break
+              sleep 10
+            done
           fi
+          case "$(state)" in
+            "") echo "Asleep" ;;
+            sleeping) echo "::error::Still going to sleep after 10 minutes"; exit 1 ;;
+            *)
+              # Includes a sleep whose backup failed: it stays awake.
+              echo "Already awake at $(hcloud server ip "$SERVER_NAME")"
+              echo "awake=true" >> "$GITHUB_OUTPUT"
+              ;;
+          esac
 
       - uses: aws-actions/configure-aws-credentials@v4
         if: steps.existing.outputs.awake != 'true'

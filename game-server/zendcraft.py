@@ -696,8 +696,37 @@ def idle_check():
         sleep()
 
 
+def hetzner(method, path, body=None):
+    request = urllib.request.Request(
+        f"https://api.hetzner.cloud/v1/{path}",
+        method=method,
+        data=None if body is None else json.dumps(body).encode(),
+        headers={"Authorization": f"Bearer {env('HCLOUD_TOKEN')}", "Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=30) as r:
+        return json.load(r)
+
+
+def mark_sleeping(sleeping):
+    """Labels this machine state=sleeping while it saves its world and
+    deletes itself. A wake that comes in meanwhile sees the label, waits for
+    the machine to be gone (so the world it restores is this last backup) and
+    then builds a new one, instead of answering "already awake"."""
+    server_id = metadata("instance-id")
+    labels = hetzner("GET", f"servers/{server_id}")["server"]["labels"]
+    if sleeping:
+        labels["state"] = "sleeping"
+    else:
+        labels.pop("state", None)
+    hetzner("PUT", f"servers/{server_id}", {"labels": labels})
+
+
 def sleep():
     log("Going to sleep")
+    try:
+        mark_sleeping(True)
+    except Exception as e:  # noqa: BLE001 - a wake meanwhile just says "already awake"
+        log(f"Couldn't label the server as going to sleep: {e}")
     subprocess.run(["systemctl", "stop", "zendcraft-idle.timer", "zendcraft-backup.timer"], check=False)
     subprocess.run(["systemctl", "stop", "minecraft.service"], check=True)
     try:
@@ -708,6 +737,10 @@ def sleep():
         log("Backup failed; staying awake")
         announce(f"⚠️ **{LABEL} couldn't back up its world**, so it's staying awake until someone looks at it.")
         subprocess.run(["systemctl", "start", "minecraft.service", "zendcraft-idle.timer", "zendcraft-backup.timer"])
+        try:
+            mark_sleeping(False)  # awake after all: a waiting wake stops waiting
+        except Exception as e:  # noqa: BLE001
+            log(f"Couldn't remove the going-to-sleep label: {e}")
         raise
 
     # Clear the live map: nobody's on a server that's about to disappear.
@@ -726,13 +759,7 @@ def sleep():
             log(f"Couldn't report the stop: {e}")
 
     server_id = metadata("instance-id")
-    request = urllib.request.Request(
-        f"https://api.hetzner.cloud/v1/servers/{server_id}",
-        method="DELETE",
-        headers={"Authorization": f"Bearer {env('HCLOUD_TOKEN')}"},
-    )
-    with urllib.request.urlopen(request, timeout=30) as r:
-        action = json.load(r)["action"]
+    action = hetzner("DELETE", f"servers/{server_id}")["action"]
     log(f"Deleting server {server_id} (action {action['id']})")
 
 
