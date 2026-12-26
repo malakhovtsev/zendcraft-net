@@ -17,7 +17,7 @@ variable "discord_public_key" {
 variable "discord_admin_channel_id" {
   description = "ID of the admin-only channel (#admin-commands) where admin commands run, since their replies name players; empty turns them off"
   type        = string
-  default     = ""
+  default     = "1585978589218607215"
 }
 
 variable "github_wake_token" {
