@@ -1,12 +1,12 @@
 import { PutParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { cleanMotd, getServerStatus } from '../gameServer/status';
 import { findServer } from '../gameServer/hetzner';
-import { findGameServer, gameServer, gameServers } from '../config';
+import { GameServerConfig, gameServer, gameServers } from '../config';
 
 // Slash commands, as registered with Discord (see register.ts).
 export const COMMANDS = [
-  { name: 'status', description: 'Is the Classic (Java 1.5.2) server up, and who is on?', type: 1 },
-  { name: 'wake-up', description: 'Wake the Classic server up. Ready in a couple of minutes.', type: 1 },
+  { name: 'status', description: "Is this channel's server up, and who is on? Elsewhere: every server.", type: 1 },
+  { name: 'wake-up', description: "Wake this channel's server up. Ready in a couple of minutes.", type: 1 },
 ];
 
 export interface Interaction {
@@ -15,6 +15,7 @@ export interface Interaction {
   token: string; // lets us edit the reply for 15 minutes, no bot token needed
   data?: { name: string };
   member?: { roles: string[]; user?: { id: string } };
+  channel?: { parent_id?: string | null }; // the channel's category
 }
 
 export interface Reply {
@@ -32,39 +33,57 @@ const say = (content: string, ephemeral = false): Reply => ({
 const ssm = new SSMClient({});
 
 export const wakeConfig = {
-  roleId: process.env.DISCORD_WAKE_ROLE_ID || '',
   // Where the reply's token is left for the wake workflow, which edits the
   // reply once Minecraft is up. Not a workflow input: those are public.
   replyParameter: process.env.WAKE_REPLY_PARAMETER || '',
   githubToken: process.env.GITHUB_WAKE_TOKEN || '',
   repo: process.env.GITHUB_REPO || 'malakhovtsev/zendcraft-net',
   workflow: process.env.WAKE_WORKFLOW || 'game-server-wake.yml',
-  // Which server in game-server/servers.json /wake-up builds
-  server: process.env.WAKE_SERVER || 'classic',
 };
 
-async function status(): Promise<Reply> {
-  const { state, ping } = await getServerStatus();
+// Commands act on the server whose Discord category they're used in.
+export function serverFor(interaction: Interaction): GameServerConfig | undefined {
+  const category = interaction.channel?.parent_id;
+  return category ? gameServers.find((s) => s.discordCategoryId === category) : undefined;
+}
+
+const categories = () =>
+  gameServers
+    .filter((s) => s.discordCategoryId)
+    .map((s) => `<#${s.discordCategoryId}>`)
+    .join(', ');
+
+async function statusLine(server: GameServerConfig): Promise<string> {
+  const { state, ping } = await getServerStatus({ server });
+  const name = `**${server.label}**`;
   switch (state) {
     case 'online': {
       const players = ping!.playersOnline;
       const who = players === 0 ? 'nobody on yet' : `${players}/${ping!.playersMax} playing`;
-      return say(`🟢 **Online**: ${cleanMotd(ping!.motd)}, ${who}.`);
+      return `🟢 ${name} is online: ${cleanMotd(ping!.motd)}, ${who}.`;
     }
     case 'waking':
-      return say('⏳ **Waking up**, usually ready in a couple of minutes.');
+      return `⏳ ${name} is waking up, usually ready in a couple of minutes.`;
     case 'sleeping':
-      return say('😴 **Sleeping** while nobody plays. Use `/wake-up` to start it.');
+      return `😴 ${name} is asleep while nobody plays. \`/wake-up\` in its channels starts it.`;
     default:
-      return say("🔴 **Offline**: the server exists but isn't answering.");
+      return `🔴 ${name} is offline: the machine is up but Minecraft isn't answering.`;
   }
 }
 
+// In a server's channels, that server; anywhere else, all of them.
+async function status(interaction: Interaction): Promise<Reply> {
+  const one = serverFor(interaction);
+  const lines = await Promise.all((one ? [one] : gameServers).map(statusLine));
+  return say(lines.join('\n'));
+}
+
 async function wakeUp(interaction: Interaction): Promise<Reply> {
-  const target = findGameServer(wakeConfig.server) ?? gameServers[0];
-  const server = await findServer(gameServer.hetznerToken, target.hetznerName);
-  if (server) {
-    return say('The server is already awake (or waking up). Check `/status`.', true);
+  const target = serverFor(interaction);
+  if (!target) return say(`Use \`/wake-up\` in a server's channels: ${categories()}.`, true);
+  const machine = await findServer(gameServer.hetznerToken, target.hetznerName);
+  if (machine) {
+    return say(`${target.label} is already awake (or waking up). Check \`/status\`.`, true);
   }
 
   if (wakeConfig.replyParameter) {
@@ -75,7 +94,7 @@ async function wakeUp(interaction: Interaction): Promise<Reply> {
           Type: 'SecureString',
           Overwrite: true,
           Value: JSON.stringify({
-            server: wakeConfig.server,
+            server: target.slug,
             applicationId: interaction.application_id,
             token: interaction.token, // valid for 15 minutes
             at: new Date().toISOString(),
@@ -96,7 +115,7 @@ async function wakeUp(interaction: Interaction): Promise<Reply> {
       Accept: 'application/vnd.github+json',
       'User-Agent': 'zendcraft-discord',
     },
-    body: JSON.stringify({ ref: 'main', inputs: { server: wakeConfig.server } }),
+    body: JSON.stringify({ ref: 'main', inputs: { server: target.slug } }),
     signal: AbortSignal.timeout(2000),
   });
   if (!response.ok) {
@@ -112,14 +131,17 @@ export function quickReply(interaction: Interaction): Reply | null {
   switch (interaction.data?.name) {
     case 'status':
       return null;
-    case 'wake-up':
-      if (!wakeConfig.roleId || !wakeConfig.githubToken) {
-        return say('Waking up from Discord isn\'t set up yet.', true);
+    case 'wake-up': {
+      const server = serverFor(interaction);
+      if (!server) return say(`Use \`/wake-up\` in a server's channels: ${categories()}.`, true);
+      if (!server.wakeRoleId || !wakeConfig.githubToken) {
+        return say(`Waking ${server.label} up from Discord isn't set up yet.`, true);
       }
-      if (!interaction.member?.roles.includes(wakeConfig.roleId)) {
-        return say('Only players with the Classic role can wake the server up.', true);
+      if (!interaction.member?.roles.includes(server.wakeRoleId)) {
+        return say(`Only players with the ${server.label} role can wake it up.`, true);
       }
       return null;
+    }
     default:
       return say('Unknown command.', true);
   }
@@ -129,7 +151,7 @@ export function quickReply(interaction: Interaction): Reply | null {
 export async function handleCommand(interaction: Interaction): Promise<Reply> {
   switch (interaction.data?.name) {
     case 'status':
-      return status();
+      return status(interaction);
     case 'wake-up':
       return wakeUp(interaction);
     default:

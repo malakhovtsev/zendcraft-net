@@ -29,8 +29,10 @@ vi.mock('@aws-sdk/client-lambda', () => ({
 vi.mock('../src/config', () => ({
   gameServer: { hetznerToken: 'hetzner-token', name: 'zendcraft-classic' },
   javaServer: { host: 'java.example', port: 21337 },
-  gameServers: [{ slug: 'classic', label: 'Classic', id: 'java-1.5.2', host: 'java.example', port: 21337, hetznerName: 'zendcraft-classic' }],
-  findGameServer: (slug: string) => (slug === 'classic' ? { slug, hetznerName: 'zendcraft-classic' } : undefined),
+  gameServers: [
+    { slug: 'classic', label: 'Classic', id: 'java-1.5.2', host: 'java.example', port: 21337, hetznerName: 'zendcraft-classic', discordCategoryId: 'cat-classic', wakeRoleId: 'role-classic' },
+    { slug: 'creative', label: 'Creative', id: 'java-creative', host: 'creative.example', port: 25565, hetznerName: 'zendcraft-creative', discordCategoryId: 'cat-creative', wakeRoleId: 'role-creative' },
+  ],
 }));
 vi.mock('../src/gameServer/status', async (orig) => ({
   ...(await orig<typeof import('../src/gameServer/status')>()),
@@ -52,12 +54,13 @@ function signed(body: unknown, key = privateKey) {
   return { headers: { 'x-signature-ed25519': signature, 'x-signature-timestamp': timestamp }, body: raw };
 }
 
-const command = (name: string, roles: string[] = []) => ({
+const command = (name: string, roles: string[] = [], category: string | null = 'cat-classic') => ({
   type: 2,
   application_id: 'app-1',
   token: 'interaction-token',
   data: { name },
   member: { roles },
+  channel: { parent_id: category },
 });
 const content = (res: { body: string }) => JSON.parse(res.body).data.content as string;
 
@@ -85,7 +88,7 @@ beforeEach(() => {
   mocks.lambdaSend.mockReset().mockResolvedValue({});
   mocks.ssmSend.mockReset().mockResolvedValue({});
   wakeConfig.replyParameter = '';
-  Object.assign(wakeConfig, { roleId: 'role-whitelisted', githubToken: 'gh-token' });
+  wakeConfig.githubToken = 'gh-token';
 });
 
 describe('signature check', () => {
@@ -121,7 +124,23 @@ describe('/status', () => {
     expect(first).toEqual({ type: 5 });
     expect(mocks.lambdaSend.mock.calls[0][0].input.InvocationType).toBe('Event');
     expect(edit!.url).toBe('https://discord.com/api/v10/webhooks/app-1/interaction-token/messages/@original');
-    expect(edit!.content).toBe('🟢 **Online**: ZendCraft, 2/20 playing.');
+    expect(edit!.content).toBe('🟢 **Classic** is online: ZendCraft, 2/20 playing.');
+    expect(mocks.getServerStatus.mock.calls[0][0].server.slug).toBe('classic');
+  });
+
+  it('checks the server of the category it is used in', async () => {
+    mocks.getServerStatus.mockResolvedValue({ state: 'sleeping' });
+    const { edit } = await run(command('status', [], 'cat-creative'));
+    expect(edit!.content).toContain('**Creative** is asleep');
+    expect(mocks.getServerStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists every server outside their categories', async () => {
+    mocks.getServerStatus.mockResolvedValue({ state: 'sleeping' });
+    const { edit } = await run(command('status', [], null));
+    expect(edit!.content.split('\n')).toHaveLength(2);
+    expect(edit!.content).toContain('**Classic**');
+    expect(edit!.content).toContain('**Creative**');
   });
 
   it('points at /wake-up when sleeping', async () => {
@@ -143,16 +162,37 @@ describe('/wake-up', () => {
     expect(mocks.lambdaSend).not.toHaveBeenCalled();
   });
 
+  it('points to the servers\' channels when used elsewhere', async () => {
+    const { first } = await run(command('wake-up', ['role-classic'], 'cat-other'));
+    expect(first.data.flags).toBe(64);
+    expect(first.data.content).toContain('<#cat-classic>, <#cat-creative>');
+    expect(mocks.lambdaSend).not.toHaveBeenCalled();
+  });
+
+  it('needs the role of the server being woken', async () => {
+    const { first } = await run(command('wake-up', ['role-classic'], 'cat-creative'));
+    expect(first.data.content).toContain('Creative role');
+    expect(mocks.lambdaSend).not.toHaveBeenCalled();
+  });
+
+  it('wakes the server of the category it is used in', async () => {
+    mocks.findServer.mockResolvedValue(null);
+    const { fetchSpy } = await run(command('wake-up', ['role-creative'], 'cat-creative'));
+    expect(mocks.findServer).toHaveBeenCalledWith('hetzner-token', 'zendcraft-creative');
+    const [, init] = fetchSpy!.mock.calls.find(([u]) => String(u).includes('github'))!;
+    expect(JSON.parse(init!.body as string).inputs).toEqual({ server: 'creative' });
+  });
+
   it('does nothing when the server already exists', async () => {
     mocks.findServer.mockResolvedValue({ status: 'running', created: new Date() });
-    const { edit, fetchSpy } = await run(command('wake-up', ['role-whitelisted']));
+    const { edit, fetchSpy } = await run(command('wake-up', ['role-classic']));
     expect(edit!.content).toContain('already awake');
     expect(fetchSpy!.mock.calls.some(([url]) => String(url).includes('github'))).toBe(false);
   });
 
   it('starts the wake workflow on main', async () => {
     mocks.findServer.mockResolvedValue(null);
-    const { edit, fetchSpy } = await run(command('wake-up', ['role-whitelisted']));
+    const { edit, fetchSpy } = await run(command('wake-up', ['role-classic']));
     expect(edit!.content).toContain('Waking up!');
     const [url, init] = fetchSpy!.mock.calls.find(([u]) => String(u).includes('github'))!;
     expect(url).toBe('https://api.github.com/repos/malakhovtsev/zendcraft-net/actions/workflows/game-server-wake.yml/dispatches');
@@ -162,7 +202,7 @@ describe('/wake-up', () => {
   it('leaves the reply token for the workflow before starting it', async () => {
     mocks.findServer.mockResolvedValue(null);
     wakeConfig.replyParameter = '/zendcraft/discord/wake-reply';
-    const { fetchSpy } = await run(command('wake-up', ['role-whitelisted']));
+    const { fetchSpy } = await run(command('wake-up', ['role-classic']));
     const put = mocks.ssmSend.mock.calls[0][0].input;
     expect(put.Name).toBe('/zendcraft/discord/wake-reply');
     expect(put.Type).toBe('SecureString');
@@ -177,12 +217,12 @@ describe('/wake-up', () => {
     wakeConfig.replyParameter = '/zendcraft/discord/wake-reply';
     mocks.ssmSend.mockRejectedValue(new Error('denied'));
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect((await run(command('wake-up', ['role-whitelisted']))).edit!.content).toContain('Waking up!');
+    expect((await run(command('wake-up', ['role-classic']))).edit!.content).toContain('Waking up!');
   });
 
   it('says so when GitHub refuses', async () => {
     mocks.findServer.mockResolvedValue(null);
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect((await run(command('wake-up', ['role-whitelisted']), 403)).edit!.content).toContain("Couldn't start");
+    expect((await run(command('wake-up', ['role-classic']), 403)).edit!.content).toContain("Couldn't start");
   });
 });

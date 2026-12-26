@@ -26,6 +26,10 @@ export interface GameServerConfig {
   host: string;
   port: number;
   hetznerName: string;
+  // The Discord category whose channels mean this server, and the role that
+  // may wake it. Empty: not reachable that way.
+  discordCategoryId?: string;
+  wakeRoleId?: string;
 }
 
 export const gameServers: GameServerConfig[] = process.env.GAME_SERVERS
@@ -38,6 +42,8 @@ export const gameServers: GameServerConfig[] = process.env.GAME_SERVERS
         host: javaServer.host,
         port: javaServer.port,
         hetznerName: gameServer.name,
+        discordCategoryId: process.env.DISCORD_CATEGORY_ID,
+        wakeRoleId: process.env.DISCORD_WAKE_ROLE_ID,
       },
     ];
 
