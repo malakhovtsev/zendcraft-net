@@ -8,6 +8,7 @@
     "dnsHost": "java",
     "javaPackage": "openjdk-8-jre-headless",
     "memory": { "min": "1G", "max": "2G" },
-    "idleSeconds": 7200
+    "idleSeconds": 7200,
+    "discord": { "categoryId": "1389001045300088832", "wakeRoleId": "1389000775077855292" }
   }
 }

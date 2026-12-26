@@ -14,12 +14,6 @@ variable "discord_public_key" {
   default     = "5eb948c6e0c7345cb978f959a8f9d43ca67b752ff420946b007504d204f8fd80"
 }
 
-variable "discord_wake_role_id" {
-  description = "ID of the Discord role allowed to use /wake-up (\"Classic\"); empty turns /wake-up off"
-  type        = string
-  default     = "1389000775077855292"
-}
-
 variable "github_wake_token" {
   description = "Fine-grained GitHub token with Actions: write on this repo only, to start workflows (wake, map render); empty turns /wake-up and map triggers off"
   type        = string
@@ -115,7 +109,6 @@ resource "aws_lambda_function" "discord" {
   environment {
     variables = {
       DISCORD_PUBLIC_KEY   = var.discord_public_key
-      DISCORD_WAKE_ROLE_ID = var.discord_wake_role_id
       GITHUB_WAKE_TOKEN    = var.github_wake_token
       JAVA_SERVER_HOST     = var.java_server_host
       JAVA_SERVER_PORT     = tostring(var.java_server_port)
