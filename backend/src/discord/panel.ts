@@ -32,29 +32,30 @@ async function publishedVersion(server: GameServerConfig): Promise<string | unde
 // The channel sits in the server's category, so the message doesn't name it.
 // Words and colours as on the site: green online, orange off, red broken.
 export function panelMessage(server: GameServerConfig, p: PanelRecord, online: number, version?: string) {
-  // Always there: people copy it while it's still waking up.
-  const join =
-    `\nIP: \`${address(server)}\`` +
-    (version ? ` · Java ${version}` : '') +
-    (server.port === 25565 ? '' : "\n-# Custom port for security reasons on older versions, don't share");
+  // Three blocks with a blank line between: the state, how to join (always
+  // there: people copy it while it's still waking up), then small notes.
+  const ip = `IP: \`${address(server)}\`` + (version ? ` · Java ${version}` : '');
+  const notes = server.port === 25565 ? [] : ["Custom port for security reasons on older versions, don't share"];
   const by = p.wokeBy && p.wokeAt ? `<@${p.wokeBy}> ${when(p.wokeAt)}` : '';
-  let content: string;
+  let state: string;
   switch (p.state) {
     case 'waking':
-      content = '🟠 **Waking up…**' + join + (by ? `\n-# Woken by ${by}` : '');
+      state = '🟠 **Waking up…**';
+      if (by) notes.push(`Woken by ${by}`);
       break;
     case 'up':
-      content =
-        `🟢 **Online** · ${online} ${online === 1 ? 'player' : 'players'}` +
-        join +
-        `\n-# ${by ? `Woken by ${by} · ` : ''}sleeps after ${idle(server.idleSeconds)} without players`;
+      state = `🟢 **Online** · ${online} ${online === 1 ? 'player' : 'players'}`;
+      notes.push(`${by ? `Woken by ${by} · ` : ''}sleeps after ${idle(server.idleSeconds)} without players`);
       break;
     case 'failed':
-      content = "🔴 **Didn't start**" + join + '\n-# Try again in a few minutes';
+      state = "🔴 **Didn't start**";
+      notes.push('Try again in a few minutes');
       break;
     default:
-      content = '🟠 **Sleeping**' + join + (by ? `\n-# Last woken by ${by}` : '');
+      state = '🟠 **Sleeping**';
+      if (by) notes.push(`Last woken by ${by}`);
   }
+  const content = [state, ip, ...(notes.length ? [notes.map((n) => `-# ${n}`).join('\n')] : [])].join('\n\n');
   // While it's up there's nothing to press; while waking, greyed out. A wake
   // that fails (or is cancelled) reports wake-failed, which brings it back,
   // and /wake-up still works.
