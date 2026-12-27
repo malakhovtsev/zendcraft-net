@@ -6,7 +6,7 @@ vi.mock('../src/sessions/store', () => ({ updatePanel: mocks.updatePanel, listOn
 
 const { panelMessage, updatePanel } = await import('../src/discord/panel');
 const server = { slug: 'creative', label: 'Creative', idleSeconds: 1800, host: 'creative.zendcraft.net', port: 25565 } as never;
-const ip = '\n`creative.zendcraft.net` · 1.17.1';
+const ip = '\nIP: `creative.zendcraft.net` · Java 1.17.1';
 const woke = { wokeBy: '123', wokeAt: '2026-12-27T10:00:00Z' };
 const button = (m: { components: { components: { custom_id: string }[] }[] }) => m.components[0]?.components[0]?.custom_id;
 
@@ -40,7 +40,7 @@ describe('status message', () => {
   it('a custom port: in the address, with a note not to share it, and no version until known', () => {
     const classic = { slug: 'classic', label: 'Classic', host: 'java.zendcraft.net', port: 21337 } as never;
     expect(panelMessage(classic, {}, 0).content).toBe(
-      "🟠 **Sleeping**\n`java.zendcraft.net:21337`\n-# Custom port for security reasons on older versions, don't share",
+      "🟠 **Sleeping**\nIP: `java.zendcraft.net:21337`\n-# Custom port for security reasons on older versions, don't share",
     );
   });
 
