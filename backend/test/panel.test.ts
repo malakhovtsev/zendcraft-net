@@ -1,49 +1,61 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ discord: vi.fn(), updatePanel: vi.fn(), listOnline: vi.fn() }));
 vi.mock('../src/discord/botApi', () => ({ botConfigured: () => true, discord: mocks.discord }));
 vi.mock('../src/sessions/store', () => ({ updatePanel: mocks.updatePanel, listOnline: mocks.listOnline }));
 
 const { panelMessage, updatePanel } = await import('../src/discord/panel');
-const server = { slug: 'creative', label: 'Creative', idleSeconds: 1800 } as never;
+const server = { slug: 'creative', label: 'Creative', idleSeconds: 1800, host: 'creative.zendcraft.net', port: 25565 } as never;
+const ip = '\nVersion: `1.17.1`\nIP: `creative.zendcraft.net`';
 const woke = { wokeBy: '123', wokeAt: '2026-12-27T10:00:00Z' };
 const button = (m: { components: { components: { custom_id: string }[] }[] }) => m.components[0]?.components[0]?.custom_id;
 
 describe('status message', () => {
   it('asleep: who woke it last, and the button', () => {
-    const m = panelMessage(server, { state: 'asleep', ...woke }, 0);
-    expect(m.content).toBe('😴 **Creative** is asleep\n-# Last woken by <@123> <t:1798365600:R>');
+    const m = panelMessage(server, { state: 'asleep', ...woke }, 0, '1.17.1');
+    expect(m.content).toBe(`😴 **Creative** is asleep${ip}\n-# Last woken by <@123> <t:1798365600:R>`);
     expect(button(m)).toBe('wake:creative');
     expect(m.allowed_mentions).toEqual({ parse: [] }); // never pings
   });
 
   it('asleep, never woken from Discord: just the state', () => {
-    expect(panelMessage(server, {}, 0).content).toBe('😴 **Creative** is asleep');
+    expect(panelMessage(server, {}, 0, '1.17.1').content).toBe(`😴 **Creative** is asleep${ip}`);
   });
 
   it('waking: who woke it, button greyed out', () => {
-    const m = panelMessage(server, { state: 'waking', ...woke }, 0);
-    expect(m.content).toBe('☀️ **Creative** is waking up…\n-# Woken by <@123> <t:1798365600:R>');
+    const m = panelMessage(server, { state: 'waking', ...woke }, 0, '1.17.1');
+    expect(m.content).toBe(`☀️ **Creative** is waking up…${ip}\n-# Woken by <@123> <t:1798365600:R>`);
     expect(m.components[0].components[0]).toMatchObject({ disabled: true, style: 2 });
   });
 
   it('up: players and the idle time, no button', () => {
-    const m = panelMessage(server, { state: 'up', ...woke }, 2);
+    const m = panelMessage(server, { state: 'up', ...woke }, 2, '1.17.1');
     expect(m.content).toBe(
-      '🟢 **Creative** is online · 2 players\n-# Woken by <@123> <t:1798365600:R> · sleeps after 30 min without players',
+      `🟢 **Creative** is online · 2 players${ip}\n-# Woken by <@123> <t:1798365600:R> · sleeps after 30 min without players`,
     );
     expect(m.components).toEqual([]);
     expect(panelMessage(server, { state: 'up' }, 1).content).toContain('· 1 player');
   });
 
+  it('a custom port: in the address, with a note not to share it, and no version until known', () => {
+    const classic = { slug: 'classic', label: 'Classic', host: 'java.zendcraft.net', port: 21337 } as never;
+    expect(panelMessage(classic, {}, 0).content).toBe(
+      "😴 **Classic** is asleep\nIP: `java.zendcraft.net:21337`\n-# Custom port for security reasons on older versions, don't share",
+    );
+  });
+
   it("failed: says so, and the button's back", () => {
-    const m = panelMessage(server, { state: 'failed', ...woke }, 0);
-    expect(m.content).toBe("⚠️ **Creative** didn't start\n-# Try again in a few minutes");
+    const m = panelMessage(server, { state: 'failed', ...woke }, 0, '1.17.1');
+    expect(m.content).toBe(`⚠️ **Creative** didn't start${ip}\n-# Try again in a few minutes`);
     expect(button(m)).toBe('wake:creative');
   });
 });
 
 describe('updating the status message', () => {
+  beforeEach(() => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ version: '1.17.1' }));
+  });
+
   it('only a stop is held back by a pending wake', async () => {
     mocks.updatePanel.mockReset().mockResolvedValue({ state: 'up', messageId: 'm' });
     mocks.listOnline.mockResolvedValue([]);
