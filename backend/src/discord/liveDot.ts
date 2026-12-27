@@ -2,12 +2,12 @@ import { GameServerConfig } from '../config';
 import { botConfigured, discord } from './botApi';
 
 // A green dot after a server's Discord category name while it's up
-// ("☕ Java Classic 🟢 Live"), nothing otherwise. Discord allows two renames per
+// ("☕ Java Classic 🟢 Online"), nothing otherwise. Discord allows two renames per
 // channel per 10 minutes, so it follows only up/down, never player counts.
 // Needs Manage Channels on the category (and only there).
 
-const DOT = ' 🟢 Live';
-const OLD = [DOT, ' 🟢']; // earlier marks, removed too
+const DOT = ' 🟢 Online';
+const OLD = [DOT, ' 🟢 Live', ' 🟢']; // earlier marks, removed too
 
 export async function setLiveDot(server: GameServerConfig, live: boolean) {
   if (!server.discordCategoryId || !botConfigured()) return;
