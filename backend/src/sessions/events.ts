@@ -29,6 +29,8 @@ export async function applyEvents(server: string, events: GameEvent[]) {
       const open = online.find((o) => o.player === event.player);
       if (!open || open.since >= event.at) continue;
       await store.closeSession(server, session(open.player, open.since, event.at, event.reason, event.blocks));
+    } else if (event.type === 'stats') {
+      await store.putStats(server, event.player, event.at, event.stats);
     } else if (event.type === 'death') {
       await store.recordDeath(server, { player: event.player, at: event.at, cause: event.cause });
     } else {

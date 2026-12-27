@@ -8,12 +8,13 @@ import {
   TransactWriteCommand,
 } from '@aws-sdk/lib-dynamodb';
 import { sessions as config } from '../config';
-import { Death, OnlinePlayer, Session } from './types';
+import { Death, OnlinePlayer, PlayerStats, Session } from './types';
 
 // One table, keyed per game server:
 //   pk SERVER#java-1.5.2   sk ONLINE#<player>                  who's on now
 //   pk SERVER#java-1.5.2   sk SESSION#<start>#<player>         finished sessions
 //   pk SERVER#java-1.5.2   sk DEATH#<at>#<player>              deaths (since 2026-12)
+//   pk SERVER#java-creative sk STATS#<player>                  Minecraft's own stats (1.7+)
 // A session's key is its start time and player, so writing it twice (a
 // replayed event, a re-run import) changes nothing.
 
@@ -57,6 +58,22 @@ export async function listDeaths(server: string): Promise<Death[]> {
 // Keyed by time and player, so a replayed event writes the same item.
 export async function recordDeath(server: string, d: Death) {
   await db.send(new PutCommand({ TableName: config.table, Item: { pk: pk(server), sk: `DEATH#${d.at}#${d.player}`, ...d } }));
+}
+
+export interface StoredStats extends PlayerStats {
+  player: string;
+  at: string;
+}
+
+export async function listStats(server: string): Promise<StoredStats[]> {
+  return (await queryAll(server, 'STATS#')).map(({ pk: _pk, sk: _sk, ...s }) => s as unknown as StoredStats);
+}
+
+// All-time totals, so the latest report simply replaces the last.
+export async function putStats(server: string, player: string, at: string, stats: PlayerStats) {
+  await db.send(
+    new PutCommand({ TableName: config.table, Item: { pk: pk(server), sk: `STATS#${player}`, player, at, ...stats } }),
+  );
 }
 
 export async function markOnline(server: string, player: string, since: string) {
