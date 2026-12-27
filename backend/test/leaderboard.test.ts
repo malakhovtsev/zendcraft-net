@@ -109,9 +109,9 @@ describe('leaderboardText', () => {
     );
   });
 
-  it('before any recording: time only, and says when the rest starts', () => {
+  it('before any recording: zeros, and says when the rest starts', () => {
     const text = leaderboardText('Classic', [s('Steve', '2025-07-11T00:00:00Z', 3600)], [], [], now);
-    expect(text).toContain('🥇 Steve    1h  –    –');
+    expect(text).toContain('🥇 Steve    1h  0    0');
     expect(text).toContain('distance and deaths from the next session');
     expect(text).not.toContain('Deaths      ');
   });
