@@ -2,7 +2,7 @@ import { GetParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { discordBot, GameServerConfig } from '../config';
 import * as store from '../sessions/store';
 import { Death, Session } from '../sessions/types';
-import { duration } from './admin';
+import { duration } from './format';
 
 // Each server's leaderboard: one message in its Discord category's
 // leaderboard channel, which the bot edits whenever someone leaves, dies or

@@ -3,6 +3,7 @@ import { SendMessageCommand, SQSClient } from '@aws-sdk/client-sqs';
 import { GameServerConfig, findGameServer, gameServer, gameServers } from '../config';
 import { findServer } from '../gameServer/hetzner';
 import * as store from '../sessions/store';
+import { duration } from './format';
 import { Death, Session } from '../sessions/types';
 
 // Admin commands. They only run in the admin channel, which only admins can
@@ -159,12 +160,7 @@ export function adminProblem(interaction: AdminInteraction): string | null {
 
 const time = (iso: string) => `<t:${Math.floor(Date.parse(iso) / 1000)}:R>`; // "2 hours ago", in each reader's time zone
 
-export function duration(seconds: number) {
-  const minutes = Math.max(1, Math.round(seconds / 60));
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
-}
+export { duration } from './format';
 
 // --- players.json: the server's own lists, saved on each wake and change ---
 

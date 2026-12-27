@@ -38,3 +38,8 @@ aren't obvious from the code and have bitten before.
   commit).
 - Run `terraform fmt` in `infra/` before committing Terraform changes; CI checks it.
 - Backend tests: `cd backend && npx vitest run`.
+- **The API image has production dependencies only.** The Discord bot's AWS
+  clients (S3, SQS, Lambda) are devDependencies that esbuild bundles into the
+  bot. Code the API loads must not import them, even indirectly (e.g. through
+  `discord/admin.ts`); shared helpers go in dependency-free modules like
+  `discord/format.ts`. CI loads the app inside the built image to catch this.

@@ -47,7 +47,11 @@ jobs:
         with:
           registry-type: public
 
-      - run: docker build .
+      - run: docker build -t zendcraft-api .
+      # The image has production dependencies only: load the whole app in it,
+      # so an import of a dev-only package fails here, not in production.
+      - name: The API starts in its image
+        run: docker run --rm --entrypoint node zendcraft-api -e "require('./dist/app.js')"
 
   frontend:
     runs-on: ubuntu-latest
