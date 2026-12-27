@@ -6,7 +6,7 @@ vi.mock('../src/sessions/store', () => ({ updatePanel: mocks.updatePanel, listOn
 
 const { panelMessage, updatePanel } = await import('../src/discord/panel');
 const server = { slug: 'creative', label: 'Creative', idleSeconds: 1800, host: 'creative.zendcraft.net', port: 25565 } as never;
-const ip = '\n\nIP: `creative.zendcraft.net` · Java 1.17.1';
+const ip = '\n\nJava 1.17.1 · IP: `creative.zendcraft.net`';
 const woke = { wokeBy: '123', wokeAt: '2026-12-27T10:00:00Z' };
 const button = (m: { components: { components: { custom_id: string }[] }[] }) => m.components[0]?.components[0]?.custom_id;
 
@@ -19,7 +19,7 @@ describe('status message', () => {
   });
 
   it('asleep, never woken from Discord: just the state', () => {
-    expect(panelMessage(server, {}, 0, '1.17.1').content).toBe('🟠 **Sleeping**\n\nIP: `creative.zendcraft.net` · Java 1.17.1');
+    expect(panelMessage(server, {}, 0, '1.17.1').content).toBe('🟠 **Sleeping**\n\nJava 1.17.1 · IP: `creative.zendcraft.net`');
   });
 
   it('waking: who woke it, button greyed out', () => {
