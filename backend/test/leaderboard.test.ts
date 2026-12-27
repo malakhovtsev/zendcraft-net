@@ -66,9 +66,12 @@ describe('leaderboardText', () => {
         '🥇 alex_1   2h 0.3    0',
         ' 2 Steve    1h 2.5    2',
         '```',
-        '**Most time played:** 🥇 **alex\\_1** (2 h)',
-        '**Most distance travelled:** 🥇 **Steve** (2.5 km)',
-        '**Most deaths:** 🥇 **Steve** (2)',
+        '🏆 **Leaders**',
+        '```',
+        'Time played alex_1    2 h',
+        'Distance    Steve  2.5 km',
+        'Deaths      Steve       2',
+        '```',
         `-# Time played since <t:${t('2025-07-11T00:00:00Z')}:D>; distance and deaths since <t:${t('2026-12-28T00:00:00Z')}:D>. Updated <t:${t('2026-12-30T00:00:00Z')}:R>.`,
       ].join('\n'),
     );
@@ -93,11 +96,14 @@ describe('leaderboardText', () => {
         '🥇 Alex    48h 941    2    96  25.9k',
         ' 2 Bob      6m 1.6    0     0      3',
         '```',
-        '**Most time played:** 🥇 **Alex** (48 h)',
-        '**Most distance travelled:** 🥇 **Alex** (940.7 km)',
-        '**Most deaths:** 🥇 **Alex** (2)',
-        '**Most mobs killed:** 🥇 **Alex** (96)',
-        '**Most blocks placed:** 🥇 **Alex** (25,859)',
+        '🏆 **Leaders**',
+        '```',
+        'Time played   Alex     48 h',
+        'Distance      Alex 940.7 km',
+        'Deaths        Alex        2',
+        'Mobs killed   Alex       96',
+        'Blocks placed Alex   25,859',
+        '```',
         `-# Minecraft's own stats, all time. Updated <t:${t('2026-12-30T00:00:00Z')}:R>.`,
       ].join('\n'),
     );
@@ -107,7 +113,14 @@ describe('leaderboardText', () => {
     const text = leaderboardText('Classic', [s('Steve', '2025-07-11T00:00:00Z', 3600)], [], [], now);
     expect(text).toContain('🥇 Steve    1h  –    –');
     expect(text).toContain('distance and deaths from the next session');
-    expect(text).not.toContain('Most deaths');
+    expect(text).not.toContain('Deaths      ');
+  });
+
+  it('cuts names longer than 12 characters, in both tables', () => {
+    const stat = { at: '', seconds: 3600, blocks: 1, deaths: 1, mobKills: 1, placed: 1 };
+    const text = leaderboardText('Creative', [], [], [{ player: 'Sixteen_chars_xy', ...stat }]);
+    expect(text).not.toContain('Sixteen_chars_xy');
+    expect(text.match(/Sixteen_cha…/g)).toHaveLength(6);
   });
 
   it('says when nobody has played', () => {
