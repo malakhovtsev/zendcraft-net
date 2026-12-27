@@ -11,6 +11,7 @@ vi.mock('../src/config', () => ({
   gameServer: { hetznerToken: '', name: 'zendcraft-classic' },
   javaServer: { host: 'localhost', port: 1 },
   sessions: { table: 'test', eventsToken: 'secret-token' },
+  gameServers: [{ id: 'java-1.5.2' }, { id: 'java-creative' }],
 }));
 vi.mock('../src/sessions/store', () => ({
   listOnline: async () => mocks.online,
@@ -49,6 +50,12 @@ describe('POST /api/game-events', () => {
     expect((await post({ server: 'other', events: [] })).status).toBe(400);
     const bad = { type: 'join', player: 'no spaces allowed', at: '2025-01-01T00:00:00Z' };
     expect((await post({ server: 'java-1.5.2', events: [bad] })).status).toBe(400);
+  });
+
+  it('takes events from every configured server', async () => {
+    const res = await post({ server: 'java-creative', events: [{ type: 'join', player: 'Alex', at: '2025-01-01T00:00:00Z' }] });
+    expect(res.status).toBe(200);
+    expect(mocks.markOnline).toHaveBeenCalledWith('java-creative', 'Alex', '2025-01-01T00:00:00Z');
   });
 
   it('marks a joining player online', async () => {

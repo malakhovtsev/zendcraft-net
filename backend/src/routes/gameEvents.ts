@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import express, { Router } from 'express';
-import { sessions } from '../config';
+import { gameServers, sessions } from '../config';
 import { applyEvents } from '../sessions/events';
 import { GameEvent } from '../sessions/types';
 
@@ -8,7 +8,8 @@ import { GameEvent } from '../sessions/types';
 // writer, so it authenticates with a shared token. Not in Authorization:
 // CloudFront replaces that header with its own signature on the way here.
 
-const SERVERS = new Set(['java-1.5.2']);
+// Every configured game server (GAME_SERVERS, from servers.json) may report.
+const SERVERS = new Set(gameServers.map((s) => s.id));
 const PLAYER = /^[A-Za-z0-9_]{1,16}$/;
 const MAX_EVENTS = 100;
 
