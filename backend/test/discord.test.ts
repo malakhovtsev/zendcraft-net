@@ -526,3 +526,44 @@ describe('/op and /deop', () => {
     expect(first.data.content).toContain('Pick a server');
   });
 });
+
+describe('/ban, /unban and /players', () => {
+  it('hand an awake server /ban', async () => {
+    mocks.findServer.mockResolvedValue({ status: 'running', created: new Date(), goingToSleep: false });
+    await run(sub('ban', null, { nickname: 'Griefer', server: 'classic' }));
+    expect(queued()).toMatchObject({ command: 'ban', player: 'Griefer', reply: { token: 'interaction-token' } });
+  });
+
+  it('queue /unban for a sleeping server', async () => {
+    mocks.findServer.mockResolvedValue(null);
+    const { edit } = await run(sub('unban', null, { nickname: 'Griefer', server: 'classic' }));
+    expect(edit!.content).toContain('**Griefer** gets unbanned when it next wakes');
+  });
+
+  it('refuse a ban without a real nickname', async () => {
+    const { first } = await run(sub('ban', null, { nickname: 'two words', server: 'classic' }));
+    expect(first.data.flags).toBe(64);
+  });
+
+  it('/players merges the lists and sessions, on now first, then by last seen', async () => {
+    playersJson({ whitelist: ['steve', 'Alex', 'Newbie'], ops: ['Steve'], banned: ['Griefer'], at: '2026-12-25T10:00:00Z' });
+    mocks.listOnline.mockResolvedValue([{ player: 'Alex', since: '2026-12-27T09:00:00Z' }]);
+    mocks.listSessions.mockResolvedValue([
+      { player: 'Steve', start: '2026-12-26T10:00:00Z', end: '2026-12-26T11:00:00Z', seconds: 3600 },
+      { player: 'Griefer', start: '2026-12-01T10:00:00Z', end: '2026-12-01T11:00:00Z', seconds: 3600 },
+    ]);
+    const { edit } = await run(sub('players', null, { server: 'classic' }));
+    const table = edit!.content.split('```')[1].trim().split('\n');
+    expect(table[0]).toBe('Player  WL Op Ban Last seen');
+    expect(table[1]).toBe('Alex    ✓  ·  ·  on now');
+    expect(table[2]).toMatch(/^steve   ✓  ✓  ·  \d+ [hd] ago$/);
+    expect(table[3]).toMatch(/^Griefer ·  ·  ✓  \d+ d ago$/);
+    expect(table[4]).toBe('Newbie  ✓  ·  ·  never');
+    expect(edit!.content).toContain('**Classic**: 4 players');
+  });
+
+  it('/players needs a server', async () => {
+    const { first } = await run(sub('players', null, {}));
+    expect(first.data.content).toContain('Pick a server');
+  });
+});

@@ -2,7 +2,18 @@ import { PutParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { cleanMotd, getServerStatus } from '../gameServer/status';
 import { findServer } from '../gameServer/hetzner';
 import { GameServerConfig, gameServer, gameServers } from '../config';
-import { adminCommands, adminConfig, adminProblem, check, isAdminCommand, list, option, runOnServer } from './admin';
+import {
+  adminCommands,
+  adminConfig,
+  adminProblem,
+  check,
+  isAdminCommand,
+  list,
+  option,
+  pickedServer,
+  players,
+  runOnServer,
+} from './admin';
 
 // Slash commands, as registered with Discord (see register.ts).
 export const commandList = (servers: { slug: string; label: string }[]) => [
@@ -179,8 +190,12 @@ export async function handleCommand(interaction: Interaction): Promise<Reply> {
       return say(await list());
     case 'check':
       return say(await check(option(interaction, 'nickname')));
+    case 'players':
+      return say(await players(pickedServer(interaction)!));
     case 'whitelist':
     case 'kick':
+    case 'ban':
+    case 'unban':
     case 'op':
     case 'deop':
     case 'sleep':

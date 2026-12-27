@@ -762,6 +762,23 @@ def set_op(player, on):
     return f"✅ **{player}** is an operator on {LABEL}.{warning}"
 
 
+def set_ban(player, on):
+    """Bans (which also kicks) or pardons a name."""
+    lower = player.lower()
+    banned = lambda: lower in (n.lower() for n in read_names("banned-players.txt", "banned-players.json"))  # noqa: E731
+    if banned() == on:
+        state = "was already" if on else "wasn't"
+        return f"**{player}** {state} banned from {LABEL}."
+    was_on = any(n.lower() == lower for n in ONLINE)
+    console(("ban " if on else "pardon ") + player)
+    if not wait_for(lambda: banned() == on):
+        state = "isn't banned yet" if on else "is still banned"
+        return f"⚠️ Sent to {LABEL}, but {player} {state}."
+    if not on:
+        return f"✅ **{player}** is no longer banned from {LABEL}."
+    return f"🔨 **{player}** is banned from {LABEL}" + (" and was kicked." if was_on else ".")
+
+
 def run_command(message):
     command, player = message.get("command"), str(message.get("player", ""))
     if command == "sleep":
@@ -774,6 +791,8 @@ def run_command(message):
     listed = lambda: lower in (n.lower() for n in whitelist())  # noqa: E731
     if command in ("op", "deop"):
         return set_op(player, command == "op")
+    if command in ("ban", "unban"):
+        return set_ban(player, command == "ban")
     if command == "whitelist-add":
         if listed():
             return f"**{player}** was already on {LABEL}'s whitelist."
@@ -843,7 +862,7 @@ def command_listener():
                 except Exception as e:  # noqa: BLE001 - reported to the admin
                     result = f"⚠️ That failed on {LABEL}: {e}"
                 log(f"Admin command {message.get('command')}: {result}")
-                if str(message.get("command", "")).startswith(("whitelist", "op", "deop")):
+                if str(message.get("command", "")).startswith(("whitelist", "op", "deop", "ban", "unban")):
                     publish_players()
                 edit_reply(message.get("reply"), result)
         except Exception as e:  # noqa: BLE001 - Minecraft starting, network; tried again
