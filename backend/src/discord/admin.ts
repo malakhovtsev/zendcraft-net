@@ -38,9 +38,38 @@ const serverOption = (servers: { slug: string; label: string }[]) => ({
   choices: servers.map((s) => ({ name: s.label, value: s.slug })),
 });
 
-export function adminCommands(servers: { slug: string; label: string }[]) {
+export function adminCommands(servers: { slug: string; label: string; configurable?: boolean }[]) {
   const server = serverOption(servers);
   return [
+    // /modern setup: a server whose software is set from here
+    ...servers
+      .filter((s) => s.configurable)
+      .map((s) => ({
+        name: s.slug,
+        description: `Admins: ${s.label}'s version, Fabric and mods`,
+        type: 1,
+        default_member_permissions: ADMINISTRATOR,
+        options: [
+          {
+            name: 'setup',
+            description: 'Show, or change for the next wake (versions only go up)',
+            type: 1,
+            options: [
+              { name: 'version', description: 'A Minecraft release, e.g. 26.4.1', type: 3, max_length: 20 },
+              {
+                name: 'loader',
+                description: 'Vanilla, or Fabric for mods',
+                type: 3,
+                choices: [
+                  { name: 'Vanilla', value: 'vanilla' },
+                  { name: 'Fabric', value: 'fabric' },
+                ],
+              },
+              { name: 'mods', description: 'Modrinth slugs, comma-separated (e.g. lithium, worldedit); "none" removes all', type: 3, max_length: 500 },
+            ],
+          },
+        ],
+      })),
     {
       name: 'list',
       description: "Admins: who's on each server right now",
@@ -141,7 +170,8 @@ export function adminCommands(servers: { slug: string; label: string }[]) {
 const ADMIN_NAMES = ['list', 'check', 'players', 'rollback', 'whitelist', 'kick', 'ban', 'unban', 'op', 'deop', 'sleep', 'restart'];
 // Commands that act on one server, so need one picked when there are several
 const ON_A_SERVER = ['players', 'rollback', 'whitelist', 'kick', 'ban', 'unban', 'op', 'deop', 'sleep', 'restart'];
-export const isAdminCommand = (name?: string) => ADMIN_NAMES.includes(name ?? '');
+export const isAdminCommand = (name?: string) =>
+  ADMIN_NAMES.includes(name ?? '') || gameServers.some((s) => s.configurable && s.slug === name);
 
 // The names Minecraft allows; anything else can't be a player.
 export const validName = (name: string) => /^[A-Za-z0-9_]{1,16}$/.test(name);

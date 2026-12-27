@@ -131,6 +131,81 @@ def check_archive(data):
         raise RuntimeError("archive has no world/level.dat")
 
 
+# --- setup (/modern setup) ---------------------------------------------------
+
+# What's installed, in the server folder so it travels with the backup.
+INSTALLED_SETUP = SERVER_DIR / "zendcraft-setup.json"
+# A setup only ever points at these (Mojang, Fabric, Modrinth).
+DOWNLOAD_HOSTS = {"piston-data.mojang.com", "meta.fabricmc.net", "cdn.modrinth.com"}
+JAR_NAME = re.compile(r"[A-Za-z0-9._+-]{1,120}\.jar")
+MINECRAFT_VERSION = re.compile(r"[A-Za-z0-9._-]{1,20}")
+
+
+def download(url, algorithm, digest):
+    """Downloads a file from an allowed host and checks its hash."""
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != "https" or parsed.hostname not in DOWNLOAD_HOSTS:
+        raise RuntimeError(f"not an allowed download: {parsed.hostname}")
+    request = urllib.request.Request(url, headers={"User-Agent": "zendcraft (https://zendcraft.net)"})
+    with urllib.request.urlopen(request, timeout=120) as r:
+        data = r.read()
+    if hashlib.new(algorithm, data).hexdigest() != digest:
+        raise RuntimeError(f"{parsed.path.rsplit('/', 1)[-1]} doesn't match its {algorithm}")
+    return data
+
+
+def apply_setup():
+    """Before Minecraft starts: if <prefix>/setup.json (saved by /modern setup)
+    differs from what's installed, downloads its jars and mods, checks each
+    one, and swaps them in. If anything fails, nothing changes: the server
+    runs its previous setup and the admins are told."""
+    try:
+        obj = s3().get_object(Bucket=env("BACKUP_BUCKET"), Key=env("BACKUP_PREFIX").rstrip("/") + "/setup.json")
+        setup = json.loads(obj["Body"].read())
+    except Exception as e:  # noqa: BLE001 - none saved (most servers), or S3 down: keep what's there
+        if "NoSuchKey" not in repr(e):
+            log(f"Couldn't read the setup: {e}")
+        return
+    installed = json.loads(INSTALLED_SETUP.read_text()) if INSTALLED_SETUP.exists() else {}
+    if installed.get("id") == setup.get("id"):
+        return
+    minecraft = str(setup.get("minecraft", ""))
+    try:
+        if not MINECRAFT_VERSION.fullmatch(minecraft):
+            raise RuntimeError("no Minecraft version")
+        server = download(setup["server"]["url"], "sha1", setup["server"]["sha1"])
+        fabric = setup.get("fabric")
+        launcher = download(fabric["url"], "sha256", fabric["sha256"]) if fabric else None
+        mods = {}
+        for mod in setup.get("mods", []):
+            if not JAR_NAME.fullmatch(mod["file"]):
+                raise RuntimeError(f"bad mod file name {mod['file']!r}")
+            mods[mod["file"]] = download(mod["url"], "sha512", mod["sha512"])
+    except Exception as e:  # noqa: BLE001 - reported; the old setup stays
+        log(f"Setup not applied: {e}")
+        announce(f"⚠️ **{LABEL}** couldn't switch to {minecraft or 'its new setup'} ({e}), so it runs its previous setup.")
+        return
+
+    for old in SERVER_DIR.glob("vanilla-*.jar"):
+        old.unlink()
+    if launcher:
+        # Fabric's launcher starts the vanilla jar named in its properties.
+        (SERVER_DIR / f"vanilla-{minecraft}.jar").write_bytes(server)
+        (SERVER_DIR / "minecraft_server.jar").write_bytes(launcher)
+        (SERVER_DIR / "fabric-server-launcher.properties").write_text(f"serverJar=vanilla-{minecraft}.jar\n")
+    else:
+        (SERVER_DIR / "minecraft_server.jar").write_bytes(server)
+        (SERVER_DIR / "fabric-server-launcher.properties").unlink(missing_ok=True)
+    mods_dir = SERVER_DIR / "mods"
+    mods_dir.mkdir(exist_ok=True)
+    for old in mods_dir.glob("*.jar"):  # the setup owns this folder
+        old.unlink()
+    for name, data in mods.items():
+        (mods_dir / name).write_bytes(data)
+    INSTALLED_SETUP.write_text(json.dumps(setup))
+    log(f"Setup applied: {minecraft}, {'Fabric' if launcher else 'vanilla'}, {len(mods)} mod(s)")
+
+
 # --- restore -----------------------------------------------------------------
 
 
@@ -156,6 +231,7 @@ def restore():
     icon = Path("/etc/zendcraft/server-icon.png")
     if icon.exists() and not (SERVER_DIR / "server-icon.png").exists():
         shutil.copyfile(icon, SERVER_DIR / "server-icon.png")
+    apply_setup()
     subprocess.run(["chown", "-R", "minecraft:minecraft", str(SERVER_DIR)], check=True)
 
     STATE.mkdir(parents=True, exist_ok=True)

@@ -3,6 +3,7 @@ import { getServerStatus } from '../gameServer/status';
 import { findServer } from '../gameServer/hetzner';
 import { findGameServer, GameServerConfig, gameServer, gameServers } from '../config';
 import { updatePanel, WAKE_BUTTON } from './panel';
+import { currentSetup, describe, resolveSetup, runningVersion, saveSetup, SLUG } from './setup';
 import {
   adminCommands,
   adminConfig,
@@ -18,7 +19,7 @@ import {
 } from './admin';
 
 // Slash commands, as registered with Discord (see register.ts).
-export const commandList = (servers: { slug: string; label: string }[]) => [
+export const commandList = (servers: { slug: string; label: string; configurable?: boolean }[]) => [
   { name: 'status', description: "Is this channel's server up, and who is on? Elsewhere: every server.", type: 1 },
   { name: 'wake-up', description: "Wake this channel's server up. Ready in a couple of minutes.", type: 1 },
   ...adminCommands(servers),
@@ -220,6 +221,32 @@ export function quickReply(interaction: Interaction): Reply | null {
   }
 }
 
+// /modern setup [version] [loader] [mods]: shows, or changes what the next
+// wake runs.
+async function setup(server: GameServerConfig, interaction: Interaction): Promise<string> {
+  const version = option(interaction, 'version').trim();
+  const loader = option(interaction, 'loader') as '' | 'vanilla' | 'fabric';
+  const modsText = option(interaction, 'mods').trim().toLowerCase();
+  const [current, running] = await Promise.all([currentSetup(server), runningVersion(server)]);
+  if (!version && !loader && !modsText) return describe(server, current, running);
+
+  let mods: string[] | undefined;
+  if (modsText) {
+    mods = modsText === 'none' ? [] : modsText.split(/[\s,]+/).filter(Boolean);
+    const bad = mods.filter((m) => !SLUG.test(m));
+    if (bad.length) return `Not Modrinth slugs: ${bad.join(', ')}.`;
+  }
+  const result = await resolveSetup(server, current, running, {
+    version: version || undefined,
+    loader: loader || undefined,
+    mods,
+    by: interaction.member?.user?.id,
+  });
+  if ('problem' in result) return result.problem;
+  await saveSetup(server, result.setup);
+  return `✅ Saved for the next wake\n${describe(server, result.setup, running)}`;
+}
+
 // The slow part: asks Hetzner, pings the server, starts the workflow.
 export async function handleCommand(interaction: Interaction): Promise<Reply> {
   switch (interaction.data?.name) {
@@ -246,7 +273,9 @@ export async function handleCommand(interaction: Interaction): Promise<Reply> {
       const { content, after } = await runOnServer(interaction);
       return { ...say(content), after };
     }
-    default:
-      return say('Unknown command.', true);
+    default: {
+      const server = gameServers.find((s) => s.configurable && s.slug === interaction.data?.name);
+      return server ? say(await setup(server, interaction)) : say('Unknown command.', true);
+    }
   }
 }

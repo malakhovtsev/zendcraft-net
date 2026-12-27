@@ -34,6 +34,7 @@ export interface GameServerConfig {
   leaderboardChannelId?: string; // where the bot keeps its leaderboard message
   panelChannelId?: string; // where the bot keeps its status message with the Wake up button
   idleSeconds?: number; // asleep after this long without players
+  configurable?: boolean; // its version, Fabric and mods are set from Discord (/<slug> setup)
 }
 
 export const gameServers: GameServerConfig[] = process.env.GAME_SERVERS

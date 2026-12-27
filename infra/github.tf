@@ -99,6 +99,13 @@ data "aws_iam_policy_document" "github_deploy" {
     resources = [for s in values(local.map_servers) : "${aws_s3_bucket.world_backups.arn}/${s.id}/world.tar.gz"]
   }
 
+  # The wake installs the Java a server's setup (/modern setup) needs.
+  statement {
+    sid       = "ReadServerSetup"
+    actions   = ["s3:GetObject"]
+    resources = ["${aws_s3_bucket.world_backups.arn}/*/setup.json"]
+  }
+
   statement {
     sid       = "ReadGameServerSecrets"
     actions   = ["ssm:GetParameter"]
