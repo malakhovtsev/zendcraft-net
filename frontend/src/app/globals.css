@@ -14,6 +14,13 @@
   --link-color: #a0c3ff;
   --link-hover: underline;
   --bold: #ffd700;
+  /* Status colours on the green background: text and ping bars share them.
+     Green: up or good. Yellow: so-so (the same gold as values). Orange: off
+     on purpose (asleep, waking) or nobody on. Red: something is broken. */
+  --status-good: yellowgreen;
+  --status-fair: var(--bold);
+  --status-off: darkorange;
+  --status-bad: tomato;
 }
 
 /* Dark mode overrides */

@@ -17,19 +17,20 @@
   font-size: 17px;
 }
 
-/* The same soft green as the ping bars' "good". */
+/* Colours from globals.css, shared with the ping bars. */
 .statusText.online {
-  color: yellowgreen;
+  color: var(--status-good);
 }
 
-/* Orange is "off": asleep or waking. Red: broken (offline), or nobody on. */
+/* Orange is "off": asleep, waking, or nobody on. Red: broken. */
 .statusText.sleeping,
-.statusText.loading {
-  color: darkorange;
+.statusText.loading,
+.statusText.empty {
+  color: var(--status-off);
 }
 
 .statusText.offline {
-  color: #ff5555;
+  color: var(--status-bad);
 }
 
 .statusText.unavailable {
@@ -51,17 +52,16 @@
   box-shadow: 2px 2px 0 #000;
 }
 
-/* Green like "Online"; Minecraft's own yellow and red. */
 .good .bar.barOn {
-  background: yellowgreen;
+  background: var(--status-good);
 }
 
 .fair .bar.barOn {
-  background: #ffff55;
+  background: var(--status-fair);
 }
 
 .poor .bar.barOn {
-  background: #ff5555;
+  background: var(--status-bad);
 }
 
 .bar:nth-child(1) { height: 4px; }
