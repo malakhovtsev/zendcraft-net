@@ -19,22 +19,36 @@ const idle = (s = 0) => (s % 3600 === 0 ? `${s / 3600} h` : `${Math.round(s / 60
 export const address = (s: GameServerConfig) => (s.port === 25565 ? s.host : `${s.host}:${s.port}`);
 
 // The version the server last published for the site (it reports its own).
-async function publishedVersion(server: GameServerConfig): Promise<string | undefined> {
+// Hetzner locations as the site shows them
+const REGIONS: Record<string, string> = {
+  fsn1: '🇩🇪 Germany',
+  nbg1: '🇩🇪 Germany',
+  hel1: '🇫🇮 Finland',
+  ash: '🇺🇸 US East',
+  hil: '🇺🇸 US West',
+};
+
+// What the server last published about itself: its version, and where it
+// ran (a server that can move, like Modern, says so).
+async function publishedInfo(server: GameServerConfig): Promise<{ version?: string; location?: string }> {
   try {
     const res = await fetch(`https://zendcraft.net/info/${server.id}.json`, { signal: AbortSignal.timeout(2000) });
-    const v = res.ok ? ((await res.json()) as { version?: unknown }).version : undefined;
-    return typeof v === 'string' && /^[\w.+ -]{1,40}$/.test(v) ? v : undefined;
+    const info = res.ok ? ((await res.json()) as { version?: unknown; location?: unknown }) : {};
+    const ok = (v: unknown) => (typeof v === 'string' && /^[\w.+ -]{1,40}$/.test(v) ? v : undefined);
+    return { version: ok(info.version), location: ok(info.location) };
   } catch {
-    return undefined;
+    return {};
   }
 }
 
 // The channel sits in the server's category, so the message doesn't name it.
 // Words and colours as on the site: green online, orange off, red broken.
-export function panelMessage(server: GameServerConfig, p: PanelRecord, online: number, version?: string) {
+export function panelMessage(server: GameServerConfig, p: PanelRecord, online: number, version?: string, location?: string) {
+  const region = REGIONS[location ?? server.location ?? ''];
+  const about = [version && `[Java ${version}]`, region].filter(Boolean).join(' ');
   // How to join is always there: people copy it while it's still waking up.
   const ip =
-    (version ? `[Java ${version}]\n` : '') +
+    (about ? `${about}\n` : '') +
     `**IP:** \`${address(server)}\`` +
     (server.port === 25565 ? '' : "\n-# Custom port for security reasons on older versions, don't share");
   const notes: string[] = [];
@@ -93,11 +107,11 @@ export async function updatePanel(server: GameServerConfig, change: PanelRecord 
   // pressed Wake up during it); the new one is on its way.
   const p = await store.updatePanel(server.id, change, change.state === 'asleep');
   if (!p) return;
-  const [online, version] = await Promise.all([
+  const [online, info] = await Promise.all([
     p.state === 'up' ? store.listOnline(server.id).then((l) => l.length) : 0,
-    publishedVersion(server),
+    publishedInfo(server),
   ]);
-  const body = JSON.stringify(panelMessage(server, p, online, version));
+  const body = JSON.stringify(panelMessage(server, p, online, info.version, info.location));
   const channel = server.panelChannelId;
   if (p.messageId) {
     try {

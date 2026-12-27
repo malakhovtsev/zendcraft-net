@@ -89,4 +89,11 @@ describe('updating the status message', () => {
     expect(mocks.updatePanel).toHaveBeenLastCalledWith('java-creative', { state: 'asleep' }, true);
     expect(mocks.discord).toHaveBeenCalledWith('/channels/chan/messages/m', expect.objectContaining({ method: 'PATCH' }));
   });
+
+  it('shows the region with its flag: where it last ran, else servers.json', () => {
+    const here = { ...server, location: 'fsn1' };
+    expect(panelMessage(here, {}, 0, '26.4.1').content).toContain('[Java 26.4.1] 🇩🇪 Germany\n**IP:**');
+    expect(panelMessage(here, {}, 0, '26.4.1', 'ash').content).toContain('[Java 26.4.1] 🇺🇸 US East\n');
+    expect(panelMessage(here, {}, 0).content).toContain('🇩🇪 Germany\n**IP:**');
+  });
 });
