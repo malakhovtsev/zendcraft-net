@@ -90,6 +90,10 @@ docker build -t zendcraft-api backend
 docker run --rm -p 3000:3000 --env-file backend/.env zendcraft-api   # http://localhost:3000/api/servers
 ```
 
+## Contributing
+
+Rules that aren't obvious from the code (the 32 KiB user-data limit, keeping player names private, where secrets live) are in [AGENTS.md](AGENTS.md), which coding agents read automatically.
+
 ## License
 
 Copyright © 2025 Andrii Malakhovtsev. All rights reserved. The source is public for viewing and reference only; see [LICENSE](LICENSE).
