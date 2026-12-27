@@ -43,3 +43,5 @@ next-env.d.ts
 /frontend/.next/
 /frontend/node_modules/
 /backend/node_modules/
+# Python bytecode
+__pycache__/

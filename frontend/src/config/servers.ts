@@ -27,8 +27,9 @@ export interface ServerConfig {
   // What the game server publishes about itself on each wake
   info?: string
   joinOnDiscord?: boolean
-  // World map tiles and live player positions, if the world has a map
-  map?: { tiles: string; live: string }
+  // World map tiles and live player positions, if the world has a map;
+  // startRadius opens it on that many blocks around spawn
+  map?: { tiles: string; live: string; startRadius?: number }
   // YouTube Shorts with a line above them
   shorts?: { intro: string; ids: string[] }
 }
@@ -74,6 +75,8 @@ export const servers: ServerConfig[] = [
     ],
     info: '/info/java-creative.json',
     joinOnDiscord: true,
+    // The world reaches thousands of blocks past the city; open on the city
+    map: { tiles: '/map-tiles/java-creative', live: '/live/java-creative.json', startRadius: 500 },
     shorts: { intro: 'My old city map, the world this server runs:', ids: ['c3YCBiGu02E', 'Rl4gHAwp--Y'] },
   },
   {

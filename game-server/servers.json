@@ -1,5 +1,6 @@
 {
   "classic": {
+    "map": true,
     "label": "Classic",
     "id": "java-1.5.2",
     "description": "Minecraft Java 1.5.2 server",
@@ -12,6 +13,7 @@
     "discord": { "categoryId": "1389001045300088832", "wakeRoleId": "1389000775077855292" }
   },
   "creative": {
+    "map": true,
     "label": "Creative",
     "id": "java-creative",
     "description": "Minecraft Java 1.17.1 server (Creative)",

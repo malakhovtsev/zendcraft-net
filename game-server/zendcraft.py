@@ -345,6 +345,8 @@ def read_nbt(data):
             return out
         if tag == 11:
             return [u("i") for _ in range(u("i"))]
+        if tag == 12:
+            return [u("q") for _ in range(u("i"))]
         raise ValueError(f"unknown NBT tag {tag}")
 
     tag = u("b")
@@ -357,14 +359,24 @@ def live_positions(online):
     [x, z] pairs: where people are, never who."""
     import random
 
+    # 1.7 on, player files are named by account UUID, which usercache.json maps names to.
+    uuids = {}
+    try:
+        uuids = {p["name"]: p["uuid"] for p in json.loads((SERVER_DIR / "usercache.json").read_text())}
+    except Exception:  # noqa: BLE001 - an old server has none
+        pass
     spots = []
     for name in online:
-        path = SERVER_DIR / "world" / "players" / f"{name}.dat"
+        if name in uuids:
+            path = SERVER_DIR / "world" / "playerdata" / f"{uuids[name]}.dat"
+        else:
+            path = SERVER_DIR / "world" / "players" / f"{name}.dat"
         try:
             data = read_nbt(gzip.decompress(path.read_bytes()))
         except Exception:  # noqa: BLE001 - not saved yet, or mid-write
             continue
-        if data.get("Dimension", 0) == 0:
+        # The overworld: 0 before 1.16, "minecraft:overworld" since
+        if data.get("Dimension", 0) in (0, "minecraft:overworld"):
             spots.append([math.floor(data["Pos"][0]), math.floor(data["Pos"][2])])
     random.shuffle(spots)
     return spots
