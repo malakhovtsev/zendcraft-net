@@ -25,6 +25,7 @@ import json
 import math
 import os
 import re
+import shutil
 import socket
 import struct
 import subprocess
@@ -150,6 +151,11 @@ def restore():
         raise RuntimeError(f"{SERVER_DIR} is not empty; refusing to restore over it")
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
         tar.extractall(SERVER_DIR, filter="data")
+    # The ZendCraft icon in the server list, unless the world brings its own
+    # (1.7+ shows it; older versions ignore the file).
+    icon = Path("/etc/zendcraft/server-icon.png")
+    if icon.exists() and not (SERVER_DIR / "server-icon.png").exists():
+        shutil.copyfile(icon, SERVER_DIR / "server-icon.png")
     subprocess.run(["chown", "-R", "minecraft:minecraft", str(SERVER_DIR)], check=True)
 
     STATE.mkdir(parents=True, exist_ok=True)

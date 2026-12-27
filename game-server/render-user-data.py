@@ -84,6 +84,16 @@ if curl -fsSL --retry 5 --retry-all-errors --max-time 60 -o /usr/local/bin/zendc
    echo "@SHA256@  /usr/local/bin/zendcraft.new" | sha256sum -c --quiet -; then
   install -m 0700 /usr/local/bin/zendcraft.new /usr/local/bin/zendcraft
   rm -f /usr/local/bin/zendcraft.new
+  # The ZendCraft icon in Minecraft's server list; nice to have, so a failed
+  # download changes nothing (the restore copies it in if it's there).
+  icon=/etc/zendcraft/server-icon.png
+  if curl -fsSL --retry 3 --max-time 30 -o "$icon.new" \
+       "https://raw.githubusercontent.com/@REPO@/@COMMIT@/game-server/server-icon.png" &&
+     echo "@ICON_SHA256@  $icon.new" | sha256sum -c --quiet -; then
+    mv "$icon.new" "$icon"
+  else
+    rm -f "$icon.new"
+  fi
   exit 0
 fi
 echo "Couldn't get the agent; deleting this server" >&2
@@ -131,7 +141,13 @@ def fetch_agent():
     if len(commit) != 40 or any(c not in "0123456789abcdef" for c in commit):
         sys.exit(f"AGENT_COMMIT must be a full commit SHA, not {commit!r}")
     sha256 = hashlib.sha256((HERE / "zendcraft.py").read_bytes()).hexdigest()
-    return FETCH_AGENT.replace("@REPO@", REPO).replace("@COMMIT@", commit).replace("@SHA256@", sha256)
+    icon = hashlib.sha256((HERE / "server-icon.png").read_bytes()).hexdigest()
+    return (
+        FETCH_AGENT.replace("@REPO@", REPO)
+        .replace("@COMMIT@", commit)
+        .replace("@SHA256@", sha256)
+        .replace("@ICON_SHA256@", icon)
+    )
 
 
 def main():
