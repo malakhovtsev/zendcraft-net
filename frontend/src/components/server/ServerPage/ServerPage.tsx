@@ -170,13 +170,12 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
       {server.map && !mapMissing && (
         <>
           <br />
-          <h3>
-            <Hint text="Everywhere explored so far, redrawn after every session. While the server is online, heads show where players are.">
-              <b>World Map</b>
-            </Hint>
-          </h3>
-          <br />
           <WorldMap
+            title={
+              <Hint text="Everywhere explored so far, redrawn after every session. While the server is online, heads show where players are.">
+                <b>World Map</b>
+              </Hint>
+            }
             tilesUrl={server.map.tiles}
             liveUrl={server.map.live}
             live={!loading && status?.state === 'online'}
