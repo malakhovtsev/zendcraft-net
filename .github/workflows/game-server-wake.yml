@@ -181,7 +181,7 @@ jobs:
       # The status message in Discord shows "didn't start" and its Wake up
       # button again. Same endpoint and token as the game server's events.
       - name: Report the failed wake
-        if: failure() && steps.existing.outputs.awake != 'true'
+        if: (failure() || cancelled()) && steps.existing.outputs.awake != 'true'
         run: |
           token=$(aws ssm get-parameter --name /zendcraft/game-server/events-token \
             --with-decryption --query Parameter.Value --output text)

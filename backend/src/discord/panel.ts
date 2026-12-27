@@ -34,15 +34,26 @@ export function panelMessage(server: GameServerConfig, p: PanelRecord, online: n
     default:
       content = `😴 ${name} is asleep` + (by ? `\n-# Last woken by ${by}` : '');
   }
-  // While it's up there's nothing to press. Waking keeps the button, in case
-  // that wake got stuck: a press then just says it's on its way.
+  // While it's up there's nothing to press; while waking, greyed out. A wake
+  // that fails (or is cancelled) reports wake-failed, which brings it back,
+  // and /wake-up still works.
+  const waking = p.state === 'waking';
   const components =
     p.state === 'up'
       ? []
       : [
           {
             type: 1,
-            components: [{ type: 2, style: 3, label: 'Wake up', emoji: { name: '☀️' }, custom_id: WAKE_BUTTON + server.slug }],
+            components: [
+              {
+                type: 2,
+                style: waking ? 2 : 3,
+                label: 'Wake up',
+                emoji: { name: '☀️' },
+                custom_id: WAKE_BUTTON + server.slug,
+                disabled: waking,
+              },
+            ],
           },
         ];
   return { content, components, allowed_mentions: { parse: [] } };

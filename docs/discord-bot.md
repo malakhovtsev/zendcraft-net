@@ -4,7 +4,7 @@ Discord delivers slash commands as signed HTTPS requests, so the [bot](../backen
 
 ## Status message and Wake up button
 
-Each server's status channel (`discord.panelChannelId` in `servers.json`) is read-only for members and holds one bot message, edited in place: `😴 Classic is asleep` with a **Wake up** button, then `☀️ waking up…`, `🟢 online · 2 on` (no button) and back to asleep, or `⚠️ didn't start` with the button again. It names who woke it as a Discord mention that never pings; the channel is only visible to that server's role. A press does what `/wake-up` does, with the same role check; refusals are private. The bot posts the message the first time (or again if it's deleted) and keeps its id and the last waker in the table (`SERVER#<id>` / `PANEL`). Game events (`up`, joins, leaves, `stop`) and the wake workflow's `wake-failed` move it along. `/wake-up` and `/status` still work as backups.
+Each server's status channel (`discord.panelChannelId` in `servers.json`) is read-only for members and holds one bot message, edited in place: `😴 Classic is asleep` with a **Wake up** button, then `☀️ waking up…` (button greyed out), `🟢 online · 2 on` (no button) and back to asleep, or `⚠️ didn't start` with the button again. It names who woke it as a Discord mention that never pings; the channel is only visible to that server's role. A press does what `/wake-up` does, with the same role check; refusals are private. The bot posts the message the first time (or again if it's deleted) and keeps its id and the last waker in the table (`SERVER#<id>` / `PANEL`). Game events (`up`, joins, leaves, `stop`) and the wake workflow's `wake-failed` move it along. `/wake-up` and `/status` still work as backups.
 
 ## Admin commands
 
