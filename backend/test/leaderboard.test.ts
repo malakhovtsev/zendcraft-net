@@ -60,13 +60,12 @@ describe('leaderboardText', () => {
     );
     expect(text).toBe(
       [
-        '## 🏆 Classic leaderboard',
-        '```',
+                '```',
         '   Player Time  Km Died',
         '🥇 alex_1   2h 0.3    0',
         ' 2 Steve    1h 2.5    2',
         '```',
-        '🏆 **Leaders**',
+        '**Leaders**',
         '```',
         'Time played alex_1    2 h',
         'Distance    Steve  2.5 km',
@@ -92,13 +91,12 @@ describe('leaderboardText', () => {
     const text = leaderboardText('Creative', [], [], [stat('Bob', 349, 1587, 0, 0, 3), stat('Alex', 172532, 940740, 2, 96, 25859)], now);
     expect(text).toBe(
       [
-        '## 🏆 Creative leaderboard',
-        '```',
+                '```',
         '   Player Time  Km Died Kills Blocks',
         '🥇 Alex    48h 941    2    96  25.9k',
         ' 2 Bob      6m 1.6    0     0      3',
         '```',
-        '🏆 **Leaders**',
+        '**Leaders**',
         '```',
         'Time played   Alex     48 h',
         'Distance      Alex 940.7 km',

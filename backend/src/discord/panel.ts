@@ -29,30 +29,31 @@ async function publishedVersion(server: GameServerConfig): Promise<string | unde
   }
 }
 
+// The channel sits in the server's category, so the message doesn't name it.
+// Words and colours as on the site: green online, orange off, red broken.
 export function panelMessage(server: GameServerConfig, p: PanelRecord, online: number, version?: string) {
-  const name = `**${server.label}**`;
   // Always there: people copy it while it's still waking up.
   const join =
-    (version ? `\nVersion: \`${version}\`` : '') +
-    `\nIP: \`${address(server)}\`` +
+    `\n\`${address(server)}\`` +
+    (version ? ` · ${version}` : '') +
     (server.port === 25565 ? '' : "\n-# Custom port for security reasons on older versions, don't share");
   const by = p.wokeBy && p.wokeAt ? `<@${p.wokeBy}> ${when(p.wokeAt)}` : '';
   let content: string;
   switch (p.state) {
     case 'waking':
-      content = `☀️ ${name} is waking up…` + join + (by ? `\n-# Woken by ${by}` : '');
+      content = '🟠 **Waking up…**' + join + (by ? `\n-# Woken by ${by}` : '');
       break;
     case 'up':
       content =
-        `🟢 ${name} is online · ${online} ${online === 1 ? 'player' : 'players'}` +
+        `🟢 **Online** · ${online} ${online === 1 ? 'player' : 'players'}` +
         join +
         `\n-# ${by ? `Woken by ${by} · ` : ''}sleeps after ${idle(server.idleSeconds)} without players`;
       break;
     case 'failed':
-      content = `⚠️ ${name} didn't start` + join + `\n-# Try again in a few minutes`;
+      content = "🔴 **Didn't start**" + join + '\n-# Try again in a few minutes';
       break;
     default:
-      content = `😴 ${name} is asleep` + join + (by ? `\n-# Last woken by ${by}` : '');
+      content = '🟠 **Sleeping**' + join + (by ? `\n-# Last woken by ${by}` : '');
   }
   // While it's up there's nothing to press; while waking, greyed out. A wake
   // that fails (or is cancelled) reports wake-failed, which brings it back,
