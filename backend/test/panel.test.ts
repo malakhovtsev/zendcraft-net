@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../src/discord/botApi', () => ({ botConfigured: () => true, discord: vi.fn() }));
-vi.mock('../src/sessions/store', () => ({}));
+const mocks = vi.hoisted(() => ({ discord: vi.fn(), updatePanel: vi.fn(), listOnline: vi.fn() }));
+vi.mock('../src/discord/botApi', () => ({ botConfigured: () => true, discord: mocks.discord }));
+vi.mock('../src/sessions/store', () => ({ updatePanel: mocks.updatePanel, listOnline: mocks.listOnline }));
 
-const { panelMessage } = await import('../src/discord/panel');
+const { panelMessage, updatePanel } = await import('../src/discord/panel');
 const server = { slug: 'creative', label: 'Creative', idleSeconds: 1800 } as never;
 const woke = { wokeBy: '123', wokeAt: '2026-12-27T10:00:00Z' };
 const button = (m: { components: { components: { custom_id: string }[] }[] }) => m.components[0]?.components[0]?.custom_id;
@@ -39,5 +40,26 @@ describe('status message', () => {
     const m = panelMessage(server, { state: 'failed', ...woke }, 0);
     expect(m.content).toBe("⚠️ **Creative** didn't start\n-# Try again in a few minutes");
     expect(button(m)).toBe('wake:creative');
+  });
+});
+
+describe('updating the status message', () => {
+  const configured = { ...(server as object), id: 'java-creative', panelChannelId: 'chan' } as never;
+
+  it("a stop doesn't undo a wake that's on its way (pressed during a sleep)", async () => {
+    mocks.updatePanel.mockReset().mockResolvedValue({ state: 'waking', messageId: 'm' });
+    mocks.discord.mockReset();
+    await updatePanel(configured, { state: 'asleep' });
+    expect(mocks.updatePanel).toHaveBeenCalledTimes(1); // only read
+    expect(mocks.discord).not.toHaveBeenCalled();
+  });
+
+  it('a stop otherwise shows it asleep', async () => {
+    mocks.updatePanel.mockReset().mockResolvedValue({ state: 'up', messageId: 'm' });
+    mocks.listOnline.mockResolvedValue([]);
+    mocks.discord.mockReset().mockResolvedValue(null);
+    await updatePanel(configured, { state: 'asleep' });
+    expect(mocks.updatePanel).toHaveBeenLastCalledWith('java-creative', { state: 'asleep' });
+    expect(mocks.discord).toHaveBeenCalledWith('/channels/chan/messages/m', expect.objectContaining({ method: 'PATCH' }));
   });
 });
