@@ -21,6 +21,8 @@
   z-index: 10;
   width: max-content;
   max-width: min(280px, 80vw);
+  /* Wraps even inside something that doesn't (the map's title box). */
+  white-space: normal;
   padding: 6px 10px;
   transform: translateX(calc(-50% + var(--shift, 0px)));
   background: rgba(0, 0, 0, 0.94);
