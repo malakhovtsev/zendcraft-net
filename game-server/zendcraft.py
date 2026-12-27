@@ -1080,7 +1080,7 @@ def sleep():
         # Never delete a server whose world isn't safely in S3.
         log("Backup failed; staying awake")
         announce(f"⚠️ **{LABEL} couldn't back up its world**, so it's staying awake until someone looks at it.")
-        edit_reply(reply, f"⚠️ **{LABEL}** couldn't back up its world, so it's staying awake. Nothing was lost.")
+        edit_reply(reply, f"⚠️ **{LABEL} couldn't back up**, so it stays awake. Nothing was lost.")
         subprocess.run(["systemctl", "start", "minecraft.service", "zendcraft-idle.timer", "zendcraft-backup.timer"])
         try:
             mark_sleeping(False)  # awake after all: a waiting wake stops waiting
@@ -1109,7 +1109,7 @@ def sleep():
         except Exception as e:  # noqa: BLE001 - not worth staying awake for
             log(f"Couldn't report the stop: {e}")
 
-    edit_reply(reply, f"😴 **{LABEL}** saved its world (backup checked) and is asleep. `/wake-up` brings it back.")
+    edit_reply(reply, f"😴 **{LABEL} is asleep.** World saved.")
     server_id = metadata("instance-id")
     action = hetzner("DELETE", f"servers/{server_id}")["action"]
     log(f"Deleting server {server_id} (action {action['id']})")
