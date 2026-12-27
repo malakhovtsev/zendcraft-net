@@ -528,6 +528,14 @@ def read_nbt(data):
     return payload(tag)
 
 
+def player_folder(kind):
+    """Where a world keeps player files of a kind ("data", "stats" or
+    "advancements"): world/players/<kind> from 26.x, world/playerdata,
+    world/stats and world/advancements before."""
+    new = SERVER_DIR / "world" / "players" / kind
+    return new if new.is_dir() else SERVER_DIR / "world" / ("playerdata" if kind == "data" else kind)
+
+
 def player_positions(names):
     """{name: (dimension, x, z)} from the player files, as of the server's
     last save of each; players without a readable file are left out."""
@@ -540,7 +548,7 @@ def player_positions(names):
     found = {}
     for name in names:
         if name in uuids:
-            path = SERVER_DIR / "world" / "playerdata" / f"{uuids[name]}.dat"
+            path = player_folder("data") / f"{uuids[name]}.dat"
         else:
             path = SERVER_DIR / "world" / "players" / f"{name}.dat"
         try:
@@ -684,12 +692,12 @@ def offline_uuid(name):
 
 
 def read_stats():
-    """{name: summary} for everyone in world/stats; empty on 1.5.2, which
+    """{name: summary} for everyone with a stats file; empty on 1.5.2, which
     keeps stats on the player's computer. A world can hold three kinds of
     file: by account UUID, by offline-mode UUID (from a time it ran without
     account checks) and, oldest, by name. One player's files from different
     eras are added up."""
-    files = sorted((SERVER_DIR / "world" / "stats").glob("*.json"))
+    files = sorted(player_folder("stats").glob("*.json"))
     if not files:
         return {}
     names = stat_names([f.stem for f in files if not NICKNAME.fullmatch(f.stem)])
