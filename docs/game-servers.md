@@ -14,3 +14,7 @@ Each game server only exists while people play. Between sessions there is no mac
 4. Upload a world to `<id>/world.tar.gz` in the backups bucket if it has one, and wake it.
 
 See [AGENTS.md](../AGENTS.md) for the rules (the 32 KiB user-data limit, never deleting an unverified backup).
+
+## Server software and mods
+
+The backup holds the whole server folder, not just the world, so a server's jar, mod loader and mods come back with it on every wake; nothing is downloaded per wake. Creative runs Fabric with server-side WorldEdit (players join with plain 1.17.1); how it was installed and the versions are in its `history` in `servers.json`. To change a server's software, change its folder on a running server and let the next backup carry it.
