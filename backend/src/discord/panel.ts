@@ -63,6 +63,9 @@ export function panelMessage(server: GameServerConfig, p: PanelRecord, online: n
 // again if someone deleted it).
 export async function updatePanel(server: GameServerConfig, change: PanelRecord = {}) {
   if (!server.panelChannelId || !botConfigured()) return;
+  // A stop while waking is the old machine finishing its sleep (someone
+  // pressed Wake up during it); the new one is on its way.
+  if (change.state === 'asleep' && (await store.updatePanel(server.id, {})).state === 'waking') return;
   const p = await store.updatePanel(server.id, change);
   const online = p.state === 'up' ? (await store.listOnline(server.id)).length : 0;
   const body = JSON.stringify(panelMessage(server, p, online));
