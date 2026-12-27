@@ -20,7 +20,8 @@ const hours = (seconds: number) => (seconds >= 3600 ? `${Math.round(seconds / 36
 const count = (n: number) => n.toLocaleString('en-US');
 // Compact forms for the table, so a row fits a phone: 50h, 953 (km), 25.9k
 const cellHours = (seconds: number) => (seconds >= 3600 ? `${Math.round(seconds / 3600)}h` : `${Math.max(1, Math.round(seconds / 60))}m`);
-const cellKm = (blocks: number) => (blocks < 10_000 ? (blocks / 1000).toFixed(1) : String(Math.round(blocks / 1000)));
+const cellKm = (blocks: number) =>
+  blocks === 0 ? '0' : blocks < 10_000 ? (blocks / 1000).toFixed(1) : String(Math.round(blocks / 1000));
 const cellCount = (n: number) => (n < 10_000 ? String(n) : n < 100_000 ? `${(n / 1000).toFixed(1)}k` : `${Math.round(n / 1000)}k`);
 
 interface Row {
@@ -127,14 +128,13 @@ export function leaderboardText(
   const walked = sum(tracked, (s) => s.player, (s) => s.blocks!);
   const died = sum(deaths, (d) => d.player, () => 1);
   const keys = new Set([...time.keys(), ...walked.keys(), ...died.keys()]);
-  const recording = tracked.length || deaths.length;
   const rows = [...keys]
     .map((k) => ({
       name: (time.get(k) ?? walked.get(k) ?? died.get(k))!.name,
       values: {
         seconds: time.get(k)?.total ?? 0,
-        blocks: recording ? (walked.get(k)?.total ?? 0) : undefined,
-        deaths: recording ? (died.get(k)?.total ?? 0) : undefined,
+        blocks: walked.get(k)?.total ?? 0,
+        deaths: died.get(k)?.total ?? 0,
       },
     }))
     .sort(byTime);
