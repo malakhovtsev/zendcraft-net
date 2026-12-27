@@ -9,8 +9,11 @@ import { commandList } from './commands';
 
 // The servers admins can pick from, straight from servers.json.
 const servers = Object.entries(
-  JSON.parse(readFileSync(join(__dirname, '../../../game-server/servers.json'), 'utf8')) as Record<string, { label: string }>,
-).map(([slug, s]) => ({ slug, label: s.label }));
+  JSON.parse(readFileSync(join(__dirname, '../../../game-server/servers.json'), 'utf8')) as Record<
+    string,
+    { label: string; configurable?: boolean }
+  >,
+).map(([slug, s]) => ({ slug, label: s.label, configurable: s.configurable }));
 
 const APP_ID = process.env.DISCORD_APP_ID || '1585920994466467862';
 const ENDPOINT = process.env.DISCORD_ENDPOINT || 'https://zendcraft.net/api/discord/interactions';
