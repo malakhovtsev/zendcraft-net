@@ -69,10 +69,7 @@ export const servers: ServerConfig[] = [
     region: { name: 'US East', flag: 'US' },
     // Hetzner's test server in Ashburn, Virginia, the game server's datacenter.
     status: { kind: 'live', api: '/api/servers/creative', pingUrl: 'https://ash-speed.hetzner.com/', pingPlace: 'US East' },
-    details: [
-      ['Version', '1.17.1'],
-      ['Game mode', 'CREATIVE'],
-    ],
+    details: [['Version', '1.17.1']],
     info: '/info/java-creative.json',
     joinOnDiscord: true,
     // The world reaches thousands of blocks past the city; open on the city
