@@ -106,7 +106,11 @@ def _first_model(blockstate):
 
 def _top_texture(textures):
     def resolve(ref, depth=0):
-        while isinstance(ref, str) and ref.startswith("#") and depth < 10:
+        while depth < 10:
+            if isinstance(ref, dict):  # 26.x: {"sprite": ..., "force_translucent": ...}
+                ref = ref.get("sprite")
+            if not (isinstance(ref, str) and ref.startswith("#")):
+                break
             ref, depth = textures.get(ref[1:]), depth + 1
         return ref
 

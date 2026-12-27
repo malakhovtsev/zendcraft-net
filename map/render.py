@@ -243,16 +243,27 @@ def unpack_states(data, palette_size, spanning):
     return ((low | high) & mask).astype(np.uint16)
 
 
+def palette_name(entry):
+    """A palette entry's block name: {"Name": ...} before 26.x; from 26.x a
+    bare name, {"id": ..., "properties": ...}, or {"": name} (how a list
+    of mixed types stores its strings)."""
+    if isinstance(entry, str):
+        return entry
+    return entry.get("Name") or entry.get("id") or entry.get("", "minecraft:air")
+
+
 def chunk_sections(nbt, blocks):
     """{section Y: [y][z][x] block IDs} of a chunk in any Anvil format, or
     None for a 1.13+ chunk the game hasn't finished generating."""
     sections, packed = {}, []  # packed: (Y, palette names, longs, spanning)
     if "sections" in nbt:  # 1.18 on: no Level, palettes under block_states
-        if nbt.get("Status", "full").removeprefix("minecraft:") != "full":
+        # "status" from 26.x
+        if nbt.get("Status", nbt.get("status", "full")).removeprefix("minecraft:") != "full":
             return None
         for s in nbt["sections"]:
             if states := s.get("block_states"):
-                packed.append((s["Y"], [p["Name"] for p in states["palette"]], states.get("data"), False))
+                names = [palette_name(p) for p in states["palette"]]
+                packed.append((s["Y"], names, states.get("data"), False))
     else:
         level = nbt.get("Level", {})
         if "Status" in level and level["Status"].removeprefix("minecraft:") not in ("full", "postprocessed"):
@@ -302,11 +313,26 @@ def chunk_top(sections, skip, water):
     return ids, heights, depth
 
 
+def overworld_regions(world):
+    """The overworld's region folder: world/region, or from 26.x,
+    world/dimensions/minecraft/overworld/region."""
+    new = world / "dimensions" / "minecraft" / "overworld" / "region"
+    return new if new.is_dir() else world / "region"
+
+
+def spawn_point(level):
+    """(x, z) of the world spawn: SpawnX/SpawnZ, or from 26.x spawn.pos."""
+    if "SpawnX" in level:
+        return (level["SpawnX"], level["SpawnZ"])
+    pos = level["spawn"]["pos"]
+    return (int(pos[0]), int(pos[2]))
+
+
 def chunk_bounds(world, radius, spawn):
     """Block bounds (x0, z0, x1, z1) of every generated chunk, optionally
     limited to a radius around spawn. Reads only region headers."""
     xs, zs = [], []
-    for path in (world / "region").glob("r.*.*.mca"):
+    for path in overworld_regions(world).glob("r.*.*.mca"):
         rx, rz = map(int, path.name.split(".")[1:3])
         header = path.read_bytes()[:4096]
         for i in range(1024):
@@ -326,7 +352,7 @@ def chunk_bounds(world, radius, spawn):
 def render(world, radius, blocks=None):
     blocks = blocks or Blocks()
     level = read_nbt(gzip.decompress((world / "level.dat").read_bytes()))["Data"]
-    spawn = (level["SpawnX"], level["SpawnZ"])
+    spawn = spawn_point(level)
     bx0, bz0, bx1, bz1 = chunk_bounds(world, radius, spawn)
 
     # Tiles at full zoom are 256 blocks; zoomed all the way out the whole map
@@ -344,7 +370,7 @@ def render(world, radius, blocks=None):
     depth = np.zeros((height, width), dtype=np.int16)
     known = np.zeros((height, width), dtype=bool)
 
-    for path in sorted((world / "region").glob("r.*.*.mca")):
+    for path in sorted(overworld_regions(world).glob("r.*.*.mca")):
         rx, rz = map(int, path.name.split(".")[1:3])
         if rx * 512 + 512 <= bx0 or rx * 512 >= bx1 or rz * 512 + 512 <= bz0 or rz * 512 >= bz1:
             continue
