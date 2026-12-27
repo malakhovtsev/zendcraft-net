@@ -29,10 +29,10 @@ describe('status message', () => {
   it('up: players and the idle time, no button', () => {
     const m = panelMessage(server, { state: 'up', ...woke }, 2);
     expect(m.content).toBe(
-      '🟢 **Creative** is online · 2 players on\n-# Woken by <@123> <t:1798365600:R> · sleeps after 30 min without players',
+      '🟢 **Creative** is online · 2 players\n-# Woken by <@123> <t:1798365600:R> · sleeps after 30 min without players',
     );
     expect(m.components).toEqual([]);
-    expect(panelMessage(server, { state: 'up' }, 1).content).toContain('· 1 player on');
+    expect(panelMessage(server, { state: 'up' }, 1).content).toContain('· 1 player');
   });
 
   it("failed: says so, and the button's back", () => {
