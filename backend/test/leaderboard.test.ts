@@ -62,9 +62,9 @@ describe('leaderboardText', () => {
       [
         '## 🏆 Classic leaderboard',
         '```',
-        '   Player  Time  Distance  Deaths',
-        '🥇 alex_1   2 h     300 m       0',
-        ' 2 Steve    1 h    2.5 km       2',
+        '   Player Time  Km Died',
+        '🥇 alex_1   2h 0.3    0',
+        ' 2 Steve    1h 2.5    2',
         '```',
         '**Most time played:** 🥇 **alex\\_1** (2 h)',
         '**Most distance travelled:** 🥇 **Steve** (2.5 km)',
@@ -89,9 +89,9 @@ describe('leaderboardText', () => {
       [
         '## 🏆 Creative leaderboard',
         '```',
-        '   Player   Time  Distance  Deaths  Mob kills  Placed',
-        '🥇 Alex     48 h  940.7 km       2         96  25,859',
-        ' 2 Bob     6 min    1.6 km       0          0       3',
+        '   Player Time  Km Died Kills Blocks',
+        '🥇 Alex    48h 941    2    96  25.9k',
+        ' 2 Bob      6m 1.6    0     0      3',
         '```',
         '**Most time played:** 🥇 **Alex** (48 h)',
         '**Most distance travelled:** 🥇 **Alex** (940.7 km)',
@@ -105,7 +105,7 @@ describe('leaderboardText', () => {
 
   it('before any recording: time only, and says when the rest starts', () => {
     const text = leaderboardText('Classic', [s('Steve', '2025-07-11T00:00:00Z', 3600)], [], [], now);
-    expect(text).toContain('🥇 Steve    1 h         –       –');
+    expect(text).toContain('🥇 Steve    1h  –    –');
     expect(text).toContain('distance and deaths from the next session');
     expect(text).not.toContain('Most deaths');
   });

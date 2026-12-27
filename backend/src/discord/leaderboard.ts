@@ -18,6 +18,10 @@ const day = (iso: string) => `<t:${Math.floor(Date.parse(iso) / 1000)}:D>`;
 const distance = (blocks: number) => (blocks >= 1000 ? `${(blocks / 1000).toFixed(1)} km` : `${blocks} m`);
 const hours = (seconds: number) => (seconds >= 3600 ? `${Math.round(seconds / 3600).toLocaleString('en-US')} h` : duration(seconds));
 const count = (n: number) => n.toLocaleString('en-US');
+// Compact forms for the table, so a row fits a phone: 50h, 953 (km), 25.9k
+const cellHours = (seconds: number) => (seconds >= 3600 ? `${Math.round(seconds / 3600)}h` : `${Math.max(1, Math.round(seconds / 60))}m`);
+const cellKm = (blocks: number) => (blocks < 10_000 ? (blocks / 1000).toFixed(1) : String(Math.round(blocks / 1000)));
+const cellCount = (n: number) => (n < 10_000 ? String(n) : n < 100_000 ? `${(n / 1000).toFixed(1)}k` : `${Math.round(n / 1000)}k`);
 
 interface Row {
   name: string;
@@ -26,15 +30,16 @@ interface Row {
 interface Column {
   key: string;
   title: string; // table header
+  cell: (n: number) => string; // compact, in the table
   most: string; // "Most ..." line
-  show: (n: number) => string;
+  show: (n: number) => string; // in full, there
 }
 
-const TIME: Column = { key: 'seconds', title: 'Time', most: 'Most time played', show: hours };
-const DISTANCE: Column = { key: 'blocks', title: 'Distance', most: 'Most distance travelled', show: distance };
-const DEATHS: Column = { key: 'deaths', title: 'Deaths', most: 'Most deaths', show: count };
-const KILLS: Column = { key: 'mobKills', title: 'Mob kills', most: 'Most mobs killed', show: count };
-const PLACED: Column = { key: 'placed', title: 'Placed', most: 'Most blocks placed', show: count };
+const TIME: Column = { key: 'seconds', title: 'Time', cell: cellHours, most: 'Most time played', show: hours };
+const DISTANCE: Column = { key: 'blocks', title: 'Km', cell: cellKm, most: 'Most distance travelled', show: distance };
+const DEATHS: Column = { key: 'deaths', title: 'Died', cell: cellCount, most: 'Most deaths', show: count };
+const KILLS: Column = { key: 'mobKills', title: 'Kills', cell: cellCount, most: 'Most mobs killed', show: count };
+const PLACED: Column = { key: 'placed', title: 'Blocks', cell: cellCount, most: 'Most blocks placed', show: count };
 
 // Totals per player, case-insensitive (the first spelling seen is shown).
 function sum<T>(items: T[], name: (t: T) => string, amount: (t: T) => number) {
@@ -54,10 +59,10 @@ const earliest = (times: string[]) => [...times].sort()[0];
 function table(rows: Row[], columns: Column[]) {
   const top = rows.slice(0, TOP);
   const width = Math.max(6, ...top.map((r) => r.name.length));
-  const cells = top.map((r) => columns.map((c) => (r.values[c.key] === undefined ? '–' : c.show(r.values[c.key]!))));
+  const cells = top.map((r) => columns.map((c) => (r.values[c.key] === undefined ? '–' : c.cell(r.values[c.key]!))));
   const widths = columns.map((c, i) => Math.max(c.title.length, ...cells.map((row) => row[i].length)));
   const line = (rank: string, name: string, values: string[]) =>
-    `${rank} ${name.padEnd(width)}  ${values.map((v, i) => v.padStart(widths[i])).join('  ')}`.trimEnd();
+    `${rank} ${name.padEnd(width)} ${values.map((v, i) => v.padStart(widths[i])).join(' ')}`.trimEnd();
   return [
     '```',
     line('  ', 'Player', columns.map((c) => c.title)),
