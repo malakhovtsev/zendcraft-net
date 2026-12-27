@@ -36,14 +36,14 @@ browser ─ HTTPS ─ CloudFront ─ /api/discord/*  → Lambda (Discord bot)
                           └─ /api/*          → Lambda (status API) ─ ping → game servers on Hetzner
 ```
 
-Game servers exist only while someone plays. `/wake-up` in Discord builds a fresh machine and restores the world from S3 in about a minute; when nobody has played for a while, it backs the world up, checks the backup and deletes itself. The whole thing costs less per year than the domain.
+Game servers exist only while someone plays. The **Wake up** button in Discord builds a fresh machine and restores the world from S3 in about a minute; when nobody has played for a while, it backs the world up, checks the backup and deletes itself. The whole thing costs less per year than the domain.
 
 ## Documentation
 
 * [Architecture](docs/architecture.md): the site, API, edge and play sessions
 * [Game servers](docs/game-servers.md): wake, sleep, backups, and adding a server
 * [World map](docs/world-map.md): the renderer for 1.5.2 through modern worlds, and live player positions
-* [Discord bot](docs/discord-bot.md): `/status`, `/wake-up` and the admin commands
+* [Discord bot](docs/discord-bot.md): the status message with its Wake up button, `/status`, `/wake-up` and the admin commands
 * [Deployment](docs/deployment.md): Terraform, CI/CD and pull request checks
 * [Local development](docs/development.md)
 
