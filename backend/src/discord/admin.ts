@@ -71,6 +71,20 @@ export function adminCommands(servers: { slug: string; label: string }[]) {
       options: [nameOption, server],
     },
     {
+      name: 'op',
+      description: 'Admins: make a player an operator (weather, time, gamemode, teleport...)',
+      type: 1,
+      default_member_permissions: ADMINISTRATOR,
+      options: [nameOption, server],
+    },
+    {
+      name: 'deop',
+      description: "Admins: take a player's operator rights away",
+      type: 1,
+      default_member_permissions: ADMINISTRATOR,
+      options: [nameOption, server],
+    },
+    {
       name: 'sleep',
       description: 'Admins: save the world and put a server to sleep now',
       type: 1,
@@ -90,9 +104,9 @@ export function adminCommands(servers: { slug: string; label: string }[]) {
   ];
 }
 
-const ADMIN_NAMES = ['list', 'check', 'whitelist', 'kick', 'sleep', 'restart'];
+const ADMIN_NAMES = ['list', 'check', 'whitelist', 'kick', 'op', 'deop', 'sleep', 'restart'];
 // Commands that act on one server, so need one picked when there are several
-const ON_A_SERVER = ['whitelist', 'kick', 'sleep', 'restart'];
+const ON_A_SERVER = ['whitelist', 'kick', 'op', 'deop', 'sleep', 'restart'];
 export const isAdminCommand = (name?: string) => ADMIN_NAMES.includes(name ?? '');
 
 // The names Minecraft allows; anything else can't be a player.
@@ -132,7 +146,7 @@ export function pickedServer(interaction: AdminInteraction): GameServerConfig | 
 export function adminProblem(interaction: AdminInteraction): string | null {
   const command = interaction.data?.name;
   const { sub } = optionsOf(interaction);
-  const needsName = command === 'check' || command === 'kick' || sub === 'add' || sub === 'remove';
+  const needsName = ['check', 'kick', 'op', 'deop'].includes(command ?? '') || sub === 'add' || sub === 'remove';
   if (needsName && !validName(option(interaction, 'nickname'))) {
     return "That isn't a Minecraft nickname: up to 16 letters, digits and underscores.";
   }
@@ -255,7 +269,12 @@ export async function runOnServer(interaction: AdminInteraction): Promise<AdminR
     if (command === 'restart') return { content: `**${server.label}** ${now}; \`/wake-up\` starts it fresh.` };
     // Waits on the queue; the agent runs it once Minecraft is up.
     await send(server, { command, player, reply: null, at: new Date().toISOString() });
-    const verb = command === 'whitelist-add' ? 'gets added' : 'comes off the whitelist';
+    const verb = {
+      'whitelist-add': 'gets added',
+      'whitelist-remove': 'comes off the whitelist',
+      op: 'becomes an operator',
+      deop: 'stops being an operator',
+    }[command];
     return { content: `😴 **${server.label}** ${now}; **${player}** ${verb} when it next wakes.` };
   }
 
