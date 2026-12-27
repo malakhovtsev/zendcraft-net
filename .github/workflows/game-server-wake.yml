@@ -116,6 +116,13 @@ jobs:
           echo "::add-mask::$GAME_EVENTS_TOKEN"
           export GAME_EVENTS_TOKEN
 
+          # A server set up from Discord (/modern setup) may need another Java
+          id=$(jq -r --arg s "$SERVER" '.[$s].id' game-server/servers.json)
+          if java=$(aws s3 cp "s3://$BACKUP_BUCKET/$id/setup.json" - 2> /dev/null | jq -er '.java'); then
+            export JAVA_PACKAGE="openjdk-$java-jre-headless"
+            echo "Java $java, for its setup"
+          fi
+
           # The server downloads the agent at this exact commit and checks it.
           AGENT_COMMIT="$GITHUB_SHA" python3 game-server/render-user-data.py "$SERVER" > "$RUNNER_TEMP/user-data"
           hcloud server create \

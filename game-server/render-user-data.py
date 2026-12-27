@@ -20,6 +20,7 @@ import gzip
 import hashlib
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -136,6 +137,15 @@ def unit(path, server):
     return text
 
 
+def java_package(server):
+    """servers.json's, unless the wake passes the one its setup needs
+    (JAVA_PACKAGE, from /modern setup)."""
+    package = os.environ.get("JAVA_PACKAGE") or server["javaPackage"]
+    if not re.fullmatch(r"openjdk-[0-9]{1,2}-jre-headless", package):
+        sys.exit(f"not a Java package: {package!r}")
+    return package
+
+
 def fetch_agent():
     commit = os.environ["AGENT_COMMIT"]
     if len(commit) != 40 or any(c not in "0123456789abcdef" for c in commit):
@@ -186,7 +196,7 @@ def main():
     port = server["port"]
     config = {
         "package_update": True,
-        "packages": [server["javaPackage"], "python3-boto3", "ufw", "nftables"],
+        "packages": [java_package(server), "python3-boto3", "ufw", "nftables"],
         "write_files": write_files,
         "runcmd": [
             "chmod 0700 /etc/zendcraft",

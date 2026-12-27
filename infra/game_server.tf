@@ -68,6 +68,8 @@ locals {
     # Where the bot keeps its status message with the Wake up button
     panelChannelId = try(s.discord.panelChannelId, "")
     idleSeconds    = s.idleSeconds
+    # Its version, Fabric and mods are set from Discord (/<slug> setup)
+    configurable = try(s.configurable, false)
     # Where admin commands for it go
     commandQueueUrl = aws_sqs_queue.game_server_commands[slug].url
   }])

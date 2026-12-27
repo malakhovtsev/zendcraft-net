@@ -125,6 +125,12 @@ data "aws_iam_policy_document" "discord_table" {
     actions   = ["s3:GetObjectVersion", "s3:PutObject"]
     resources = ["${aws_s3_bucket.world_backups.arn}/*/world.tar.gz"]
   }
+
+  # /modern setup: what a configurable server runs at its next wake.
+  statement {
+    actions   = ["s3:GetObject", "s3:PutObject"]
+    resources = ["${aws_s3_bucket.world_backups.arn}/*/setup.json"]
+  }
 }
 
 resource "aws_iam_role_policy" "discord_table" {
