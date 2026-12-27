@@ -164,14 +164,6 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
         </p>
       )}
 
-      {server.shorts && (
-        <>
-          <p>{server.shorts.intro}</p>
-          <br />
-          <YouTubeShorts ids={server.shorts.ids} />
-        </>
-      )}
-
       {server.map && (
         <>
           <br />
@@ -187,6 +179,17 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
             live={!loading && status?.state === 'online'}
             startRadius={server.map.startRadius}
           />
+        </>
+      )}
+
+      {/* Join, then the map, then the videos */}
+      {server.shorts && (
+        <>
+          <br />
+          <br />
+          <p>{server.shorts.intro}</p>
+          <br />
+          <YouTubeShorts ids={server.shorts.ids} />
         </>
       )}
     </main>
