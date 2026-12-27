@@ -46,7 +46,8 @@ METADATA = "http://169.254.169.254/hetzner/v1/metadata"
 CONSOLE = Path("/run/minecraft.stdin")  # the server console (minecraft.socket)
 LOCK = Path("/run/zendcraft.lock")  # one backup, sleep or restart at a time
 SLEEP_REPLY = Path("/run/zendcraft-sleep-reply")  # an admin's /sleep reply, for sleep() to edit
-SERVER_LOG = SERVER_DIR / "server.log"
+OLD_LOG = SERVER_DIR / "server.log"  # before 1.7
+MODERN_LOG = SERVER_DIR / "logs" / "latest.log"  # 1.7 on; rotated at each start
 LOG_OFFSET = STATE / "log-offset"  # how far into server.log has been reported
 EVENTS_URL = "https://zendcraft.net/api/game-events"
 # Which server this is (servers.json's id and label); set from
@@ -153,7 +154,10 @@ def restore():
 
     STATE.mkdir(parents=True, exist_ok=True)
     # The restored log is history (already imported); report only what's new.
-    LOG_OFFSET.write_text(str(SERVER_LOG.stat().st_size if SERVER_LOG.exists() else 0))
+    # A modern server starts a new latest.log anyway, and its lines carry no
+    # date, so the old one goes rather than be read as today's.
+    MODERN_LOG.unlink(missing_ok=True)
+    LOG_OFFSET.write_text(str(OLD_LOG.stat().st_size if OLD_LOG.exists() else 0))
     RESTORED.touch()
     LAST_ACTIVE.touch()
     log(f"Restored version {obj.get('VersionId')} ({len(data)} bytes)")
@@ -260,17 +264,50 @@ JOIN = re.compile(r"^([A-Za-z0-9_]{1,16})\[/[^\]]+\] logged in with entity id")
 LEAVE = re.compile(r"^([A-Za-z0-9_]{1,16}) lost connection: (.*)$")
 
 
-def parse_log_line(line):
-    """One server.log line to a play event, or None. The server runs in UTC."""
-    m = LOG_LINE.match(line.rstrip("\n"))
-    if not m:
+# 1.7 on, logs/latest.log, time only:
+#   [01:50:39] [Server thread/INFO]: Name joined the game
+#   [01:50:45] [Server thread/INFO]: Name left the game
+#   [03:00:00] [Server thread/INFO]: Stopping server
+MODERN_LINE = re.compile(r"^\[(\d\d:\d\d:\d\d)\] \[Server thread/INFO\]: (.*)$")
+MODERN_JOIN = re.compile(r"^([A-Za-z0-9_]{1,16}) joined the game$")
+MODERN_LEAVE = re.compile(r"^([A-Za-z0-9_]{1,16}) left the game$")
+
+
+def server_log():
+    """The log being written: server.log on an old server, latest.log on a modern one."""
+    return OLD_LOG if OLD_LOG.exists() else MODERN_LOG
+
+
+def modern_time(clock, now=None):
+    """A time-only log line, read as it's written: today in UTC, or
+    yesterday if that time hasn't come yet today (just past midnight)."""
+    import datetime
+
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    h, m, sec = map(int, clock.split(":"))
+    at = now.replace(hour=h, minute=m, second=sec, microsecond=0)
+    if at > now + datetime.timedelta(minutes=5):
+        at -= datetime.timedelta(days=1)
+    return at.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def parse_log_line(line, now=None):
+    """One log line to a play event, or None. The server runs in UTC."""
+    line = line.rstrip("\n")
+    if m := LOG_LINE.match(line):
+        at, msg = m.group(1).replace(" ", "T") + "Z", m.group(2)
+        if j := JOIN.match(msg):
+            return {"type": "join", "player": j.group(1), "at": at}
+        if l := LEAVE.match(msg):
+            return {"type": "leave", "player": l.group(1), "at": at, "reason": l.group(2).strip()[:200]}
+    elif m := MODERN_LINE.match(line):
+        at, msg = modern_time(m.group(1), now), m.group(2)
+        if j := MODERN_JOIN.match(msg):
+            return {"type": "join", "player": j.group(1), "at": at}
+        if l := MODERN_LEAVE.match(msg):
+            return {"type": "leave", "player": l.group(1), "at": at, "reason": "left the game"}
+    else:
         return None
-    at = m.group(1).replace(" ", "T") + "Z"
-    msg = m.group(2)
-    if j := JOIN.match(msg):
-        return {"type": "join", "player": j.group(1), "at": at}
-    if l := LEAVE.match(msg):
-        return {"type": "leave", "player": l.group(1), "at": at, "reason": l.group(2).strip()[:200]}
     if msg == "Stopping server":
         return {"type": "stop", "at": at}
     return None
@@ -618,12 +655,13 @@ def agent():
     next_info = 0.0
     info_tries = 0
     while True:
-        if SERVER_LOG.exists():
-            size = SERVER_LOG.stat().st_size
+        log_file = server_log()
+        if log_file.exists():
+            size = log_file.stat().st_size
             if size < offset:  # replaced or truncated: start over
                 offset = 0
             if size > offset and not pending:
-                with SERVER_LOG.open("rb") as f:
+                with log_file.open("rb") as f:
                     f.seek(offset)
                     chunk = f.read(256 * 1024)
                 # Only whole lines; a half-written one waits for the next round.

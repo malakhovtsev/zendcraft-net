@@ -62,9 +62,15 @@ export const servers: ServerConfig[] = [
     title: 'Java Edition: Creative Mode',
     headerImage: '/images/header/java-creative.webp',
     region: { name: 'US East', flag: 'US' },
-    status: { kind: 'coming' },
-    details: [],
-    shorts: { intro: 'Planned to be based on my old city map:', ids: ['c3YCBiGu02E', 'Rl4gHAwp--Y'] },
+    // Hetzner's test server in Ashburn, Virginia, the game server's datacenter.
+    status: { kind: 'live', api: '/api/servers/creative', pingUrl: 'https://ash-speed.hetzner.com/', pingPlace: 'US East' },
+    details: [
+      ['Version', '1.17.1'],
+      ['Game mode', 'CREATIVE'],
+    ],
+    info: '/info/java-creative.json',
+    joinOnDiscord: true,
+    shorts: { intro: 'My old city map, the world this server runs:', ids: ['c3YCBiGu02E', 'Rl4gHAwp--Y'] },
   },
   {
     slug: 'bedrock',
