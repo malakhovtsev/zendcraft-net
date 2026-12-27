@@ -17,8 +17,9 @@
   font-size: 17px;
 }
 
+/* Minecraft's green, the same as the ping bars. */
 .statusText.online {
-  color: yellowgreen;
+  color: #55ff55;
 }
 
 /* Orange is "off": asleep or waking. Red: broken (offline), or nobody on. */
