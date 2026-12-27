@@ -3,8 +3,15 @@ import { GameEvent, Session } from './types';
 
 const seconds = (start: string, end: string) => Math.round((Date.parse(end) - Date.parse(start)) / 1000);
 
-function session(player: string, start: string, end: string, reason?: string): Session {
-  return { player, start, end, seconds: seconds(start, end), ...(reason ? { reason } : {}) };
+function session(player: string, start: string, end: string, reason?: string, blocks?: number): Session {
+  return {
+    player,
+    start,
+    end,
+    seconds: seconds(start, end),
+    ...(reason ? { reason } : {}),
+    ...(blocks !== undefined ? { blocks } : {}),
+  };
 }
 
 // Applies the game server's events in order. Safe to replay: a leave with no
@@ -21,10 +28,13 @@ export async function applyEvents(server: string, events: GameEvent[]) {
     } else if (event.type === 'leave') {
       const open = online.find((o) => o.player === event.player);
       if (!open || open.since >= event.at) continue;
-      await store.closeSession(server, session(open.player, open.since, event.at, event.reason));
+      await store.closeSession(server, session(open.player, open.since, event.at, event.reason, event.blocks));
+    } else if (event.type === 'death') {
+      await store.recordDeath(server, { player: event.player, at: event.at, cause: event.cause });
     } else {
       for (const open of online.filter((o) => o.since < event.at)) {
-        await store.closeSession(server, session(open.player, open.since, event.at, 'server stopped'));
+        const blocks = event.blocks?.[open.player];
+        await store.closeSession(server, session(open.player, open.since, event.at, 'server stopped', blocks));
       }
     }
   }

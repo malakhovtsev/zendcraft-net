@@ -3,6 +3,7 @@ import { SendMessageCommand, SQSClient } from '@aws-sdk/client-sqs';
 import { GameServerConfig, findGameServer, gameServer, gameServers } from '../config';
 import { findServer } from '../gameServer/hetzner';
 import * as store from '../sessions/store';
+import { Death, Session } from '../sessions/types';
 
 // Admin commands. They only run in the admin channel, which only admins can
 // see: their replies name players, and Java names must never show anywhere
@@ -201,25 +202,42 @@ export async function list() {
   return (await Promise.all(gameServers.map(listOne))).join('\n');
 }
 
+// Distance and deaths, recorded since 2026-12; nothing until there's some.
+export function statsLine(sessions: Session[], deaths: Death[]) {
+  const tracked = sessions.filter((s) => s.blocks !== undefined);
+  const parts: string[] = [];
+  if (tracked.length) {
+    const blocks = tracked.reduce((sum, s) => sum + s.blocks!, 0);
+    parts.push(`travelled ${blocks >= 1000 ? `${(blocks / 1000).toFixed(1)} km` : `${blocks} m`}`);
+  }
+  if (deaths.length) parts.push(`died ${deaths.length} time${deaths.length === 1 ? '' : 's'}`);
+  if (!parts.length) return '';
+  const since = [...tracked.map((s) => s.start), ...deaths.map((d) => d.at)].sort()[0];
+  const text = parts.join(', ');
+  return ` ${text[0].toUpperCase()}${text.slice(1)} (since ${time(since)}).`;
+}
+
 async function checkOne(server: GameServerConfig, name: string) {
   const lower = name.toLowerCase();
-  const [online, sessions, lists] = await Promise.all([
+  const [online, sessions, lists, deaths] = await Promise.all([
     store.listOnline(server.id),
     store.listSessions(server.id),
     playerLists(server).catch(() => null),
+    store.listDeaths(server.id),
   ]);
   const tags = lists
     ? [has(lists.whitelist, name) ? 'whitelisted' : 'not whitelisted', ...(has(lists.ops, name) ? ['op'] : []), ...(has(lists.banned, name) ? ['banned'] : [])]
     : [];
   const suffix = tags.length ? ` (${tags.join(', ')})` : '';
 
-  const now = online.find((p) => p.player.toLowerCase() === lower);
-  if (now) return `**${server.label}**: on now, since ${time(now.since)}.${suffix}`;
   const mine = sessions.filter((s) => s.player.toLowerCase() === lower);
+  const stats = statsLine(mine, deaths.filter((d) => d.player.toLowerCase() === lower));
+  const now = online.find((p) => p.player.toLowerCase() === lower);
+  if (now) return `**${server.label}**: on now, since ${time(now.since)}.${suffix}${stats}`;
   if (!mine.length) return `**${server.label}**: never played here.${suffix}`;
   const last = mine.reduce((a, b) => (a.end > b.end ? a : b));
   const total = mine.reduce((sum, s) => sum + s.seconds, 0);
-  return `**${server.label}**: last seen ${time(last.end)}; ${mine.length} session${mine.length === 1 ? '' : 's'}, ${duration(total)} in all.${suffix}`;
+  return `**${server.label}**: last seen ${time(last.end)}; ${mine.length} session${mine.length === 1 ? '' : 's'}, ${duration(total)} in all.${suffix}${stats}`;
 }
 
 export async function check(name: string) {

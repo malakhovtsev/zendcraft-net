@@ -28,7 +28,7 @@ The API image runs on AWS Lambda through [Lambda Web Adapter](https://github.com
 
 ## Play sessions
 
-an [agent on the game server](../game-server/zendcraft.py) follows the Minecraft log (`server.log` before 1.7, `logs/latest.log` after) and reports joins, leaves and stops to `POST /api/game-events` (a shared token in its own header, since CloudFront signs the request on to Lambda with `Authorization`; the agent only moves on once events are accepted). The API keeps who's online and every finished session in DynamoDB, on demand and inside the free tier, and replaying an event changes nothing. Past sessions were [imported](../backend/src/sessions/import.ts) from Minecraft 1.5.2's `server.log`, back to July 2025.
+an [agent on the game server](../game-server/zendcraft.py) follows the Minecraft log (`server.log` before 1.7, `logs/latest.log` after) and reports joins, leaves and stops to `POST /api/game-events` (a shared token in its own header, since CloudFront signs the request on to Lambda with `Authorization`; the agent only moves on once events are accepted). The API keeps who's online and every finished session in DynamoDB, on demand and inside the free tier, and replaying an event changes nothing. Since December 2026 it also records stats: deaths, from the death messages in the log, and distance travelled, from the player positions it samples (straight lines between saves, ignoring dimension changes and teleports), stored with each session. 1.5.2 keeps no stats on the server, so this is Classic's only record of them; they appear in `/check` in Discord, never on the site, like everything with a name. Past sessions were [imported](../backend/src/sessions/import.ts) from Minecraft 1.5.2's `server.log`, back to July 2025.
 
 ## More
 

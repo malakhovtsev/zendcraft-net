@@ -272,6 +272,15 @@ MODERN_LINE = re.compile(r"^\[(\d\d:\d\d:\d\d)\] \[Server thread/INFO\]: (.*)$")
 MODERN_JOIN = re.compile(r"^([A-Za-z0-9_]{1,16}) joined the game$")
 MODERN_LEAVE = re.compile(r"^([A-Za-z0-9_]{1,16}) left the game$")
 
+# Death messages, the same in both formats: "Name was slain by Zombie",
+# "Name fell from a high place", "Name drowned"... Chat lines start with "<".
+DEATH = re.compile(
+    r"^([A-Za-z0-9_]{1,16}) ((?:was|were|fell|drowned|died|blew up|burned|went up|went off|tried to swim"
+    r"|hit the ground|starved|suffocated|withered|walked into|experienced|froze|discovered|didn't want"
+    r"|got finished|left the confines|was squashed)\b.*)$"
+)
+NOT_DEATH = re.compile(r"^was (kicked|banned)\b")
+
 
 def server_log():
     """The log being written: server.log on an old server, latest.log on a modern one."""
@@ -310,6 +319,8 @@ def parse_log_line(line, now=None):
         return None
     if msg == "Stopping server":
         return {"type": "stop", "at": at}
+    if (d := DEATH.match(msg)) and not NOT_DEATH.match(d.group(2)):
+        return {"type": "death", "player": d.group(1), "at": at, "cause": d.group(2).strip()[:200]}
     return None
 
 
@@ -354,19 +365,17 @@ def read_nbt(data):
     return payload(tag)
 
 
-def live_positions(online):
-    """Overworld positions of the players online now, as shuffled whole-block
-    [x, z] pairs: where people are, never who."""
-    import random
-
+def player_positions(names):
+    """{name: (dimension, x, z)} from the player files, as of the server's
+    last save of each; players without a readable file are left out."""
     # 1.7 on, player files are named by account UUID, which usercache.json maps names to.
     uuids = {}
     try:
         uuids = {p["name"]: p["uuid"] for p in json.loads((SERVER_DIR / "usercache.json").read_text())}
     except Exception:  # noqa: BLE001 - an old server has none
         pass
-    spots = []
-    for name in online:
+    found = {}
+    for name in names:
         if name in uuids:
             path = SERVER_DIR / "world" / "playerdata" / f"{uuids[name]}.dat"
         else:
@@ -375,11 +384,68 @@ def live_positions(online):
             data = read_nbt(gzip.decompress(path.read_bytes()))
         except Exception:  # noqa: BLE001 - not saved yet, or mid-write
             continue
-        # The overworld: 0 before 1.16, "minecraft:overworld" since
-        if data.get("Dimension", 0) in (0, "minecraft:overworld"):
-            spots.append([math.floor(data["Pos"][0]), math.floor(data["Pos"][2])])
+        found[name] = (data.get("Dimension", 0), data["Pos"][0], data["Pos"][2])
+    return found
+
+
+def live_positions(online):
+    """Overworld positions of the players online now, as shuffled whole-block
+    [x, z] pairs: where people are, never who."""
+    import random
+
+    # The overworld: 0 before 1.16, "minecraft:overworld" since
+    spots = [
+        [math.floor(x), math.floor(z)]
+        for dim, x, z in player_positions(online).values()
+        if dim in (0, "minecraft:overworld")
+    ]
     random.shuffle(spots)
     return spots
+
+
+# --- distance travelled ---------------------------------------------------------
+
+# Between two samples (the server saves player files every ~45 s on 1.5.2), a
+# move longer than this is a teleport, not travel.
+TELEPORT_BLOCKS = 1500
+
+
+class Travel:
+    """Distance each online player has travelled this session, from their
+    saved positions: straight lines between samples, so a little under the
+    real path. Changing dimension or teleporting adds nothing."""
+
+    def __init__(self):
+        self.blocks = {}
+        self.last = {}
+
+    def join(self, name):
+        self.blocks[name] = 0.0
+        self.last.pop(name, None)
+
+    def sample(self, names):
+        for name, (dim, x, z) in player_positions([n for n in names if n in self.blocks]).items():
+            prev = self.last.get(name)
+            self.last[name] = (dim, x, z)
+            if prev and prev[0] == dim:
+                step = math.hypot(x - prev[1], z - prev[2])
+                if step <= TELEPORT_BLOCKS:
+                    self.blocks[name] += step
+
+    def leave(self, name):
+        """The session's total, or None if it wasn't followed from its start."""
+        if name not in self.blocks:
+            return None
+        self.sample([name])  # the server saves a player's file as they leave
+        self.last.pop(name, None)
+        return round(self.blocks.pop(name))
+
+    def stop(self):
+        self.sample(list(self.blocks))  # Minecraft saves everyone as it stops
+        totals = {n: round(b) for n, b in self.blocks.items()}
+        self.blocks.clear()
+        self.last.clear()
+        return totals
 
 
 # --- server info -------------------------------------------------------------
@@ -690,6 +756,8 @@ def agent():
     # Who's on, from the log as it's read. Live positions are only published
     # while this isn't empty; when it empties, once more to clear the map.
     online = ONLINE
+    travel = Travel()
+    next_travel = 0.0
     live = bool(os.environ.get("SITE_BUCKET"))
     published = None
     next_live = 0.0
@@ -715,10 +783,15 @@ def agent():
                 for e in pending:
                     if e["type"] == "join":
                         online.add(e["player"])
+                        travel.join(e["player"])
                     elif e["type"] == "leave":
                         online.discard(e["player"])
-                    else:
+                        if (blocks := travel.leave(e["player"])) is not None:
+                            e["blocks"] = blocks
+                    elif e["type"] == "stop":
                         online.clear()
+                        if totals := travel.stop():
+                            e["blocks"] = totals
                 next_offset = offset + end
                 if not pending:
                     offset = next_offset
@@ -726,7 +799,7 @@ def agent():
         if pending and time.time() >= retry_at:
             try:
                 send_events(pending)
-                log(f"Reported {len(pending)} event(s): " + ", ".join(e["type"] + " " + e.get("player", "") for e in pending))
+                log(f"Reported {len(pending)} event(s): " + ", ".join(e["type"] for e in pending))
                 offset = next_offset
                 LOG_OFFSET.write_text(str(offset))
                 pending = []
@@ -743,6 +816,12 @@ def agent():
                 log("Published server info")
             except Exception as e:  # noqa: BLE001 - Minecraft still starting; tried again
                 log(f"Server info not published yet: {e}" + ("; giving up" if info_done else ""))
+        if online and time.time() >= next_travel:
+            next_travel = time.time() + LIVE_EVERY
+            try:
+                travel.sample(online)
+            except Exception as e:  # noqa: BLE001 - next round
+                log(f"Sampling positions failed: {e}")
         if live and time.time() >= next_live and (online or published):
             next_live = time.time() + LIVE_EVERY
             spots = live_positions(online) if online else []
