@@ -122,7 +122,12 @@ const ServerStatus = ({ loading, status, showPlayers = true, pingUrl, pingPlace,
               {playerCount}/{status?.maxPlayers ?? 20}
             </span>
             {/* Signal bars like the in-game server list, from a real ping. */}
-            {ping === 'measuring' && <PingSweep />}
+            {/* In the same Hint as the result, so both sit in exactly the same spot */}
+            {ping === 'measuring' && (
+              <Hint text="Measuring the ping…" underline={false}>
+                <PingSweep />
+              </Hint>
+            )}
             {sig && (
               <Hint text={`~${ping} ms from you to the server${pingPlace ? ` in ${pingPlace}` : ''}`} underline={false}>
                 <span className={`${styles.bars} ${styles[sig.level]}`} role="img" aria-label={`Ping about ${ping} ms`}>
