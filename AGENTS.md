@@ -1,6 +1,6 @@
 # Notes for coding agents
 
-Read the README first: it explains the architecture. These are the rules that
+Read the README and [docs/](docs/) first: they explain the architecture. These are the rules that
 aren't obvious from the code and have bitten before.
 
 ## Game servers

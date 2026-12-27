@@ -1,0 +1,38 @@
+# Architecture
+
+Everything is served from `zendcraft.net` through a single CloudFront distribution:
+
+```
+                          ┌─ /*              → S3 (static Next.js export, private, read by CloudFront only)
+browser ─ HTTPS ─ CloudFront ─ /api/discord/*  → Lambda (Discord bot: /status, /wake-up, admin commands)
+                          └─ /api/*          → Lambda (Express in a container) ─ legacy ping → Minecraft server
+```
+
+Game servers run on Hetzner only while someone plays; see [Game servers](game-servers.md).
+
+## Frontend
+
+A Next.js (TypeScript) site exported as static files to S3. `www.zendcraft.net` permanently redirects to `zendcraft.net` through a CloudFront Function. Every server page is built from [one config](../frontend/src/config/servers.ts) by a shared component, so a new server starts as an entry there. Version, difficulty and game mode come from the server itself: on each wake its agent reads them from the server list ping and `server.properties` (and lists any mods) and publishes them for the page, which falls back to the config before a server's first wake. Server pages show signal bars from the visitor's real round trip to the game server's datacenter, timed in the browser against Hetzner's test server there.
+
+## API
+
+A Node.js/Express service that reports every game server's status (`GET /api/servers`, or one with `/api/servers/:slug`), from the server list Terraform builds out of `servers.json`: asleep if Hetzner has no machine for it, otherwise from the pre-1.7 [server list ping](../backend/src/minecraft/legacyPing.ts), implemented directly over TCP.
+
+## Edge
+
+CloudFront terminates TLS with an auto-renewing ACM certificate and forwards `/api/*` uncached to the backend.
+
+## Serverless backend
+
+The API image runs on AWS Lambda through [Lambda Web Adapter](https://github.com/awslabs/aws-lambda-web-adapter), so the same Express app and [Dockerfile](../backend/Dockerfile) also run as a plain container. CloudFront reaches it through a Lambda function URL that only accepts requests signed by CloudFront (Origin Access Control), and it costs nothing while idle.
+
+## Play sessions
+
+an [agent on the game server](../game-server/zendcraft.py) follows the Minecraft log (`server.log` before 1.7, `logs/latest.log` after) and reports joins, leaves and stops to `POST /api/game-events` (a shared token in its own header, since CloudFront signs the request on to Lambda with `Authorization`; the agent only moves on once events are accepted). The API keeps who's online and every finished session in DynamoDB, on demand and inside the free tier, and replaying an event changes nothing. Past sessions were [imported](../backend/src/sessions/import.ts) from Minecraft 1.5.2's `server.log`, back to July 2025.
+
+## More
+
+* [Game servers](game-servers.md): wake, sleep, backups, status
+* [World map](world-map.md): the renderer and live player positions
+* [Discord bot](discord-bot.md): slash commands and admin commands
+* [Deployment](deployment.md): Terraform, CI/CD, pull request checks
