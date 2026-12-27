@@ -116,7 +116,8 @@ jobs:
           echo "::add-mask::$GAME_EVENTS_TOKEN"
           export GAME_EVENTS_TOKEN
 
-          python3 game-server/render-user-data.py "$SERVER" > "$RUNNER_TEMP/user-data"
+          # The server downloads the agent at this exact commit and checks it.
+          AGENT_COMMIT="$GITHUB_SHA" python3 game-server/render-user-data.py "$SERVER" > "$RUNNER_TEMP/user-data"
           hcloud server create \
             --name "$SERVER_NAME" \
             --type "$SERVER_TYPE" \

@@ -8,10 +8,16 @@ Usage: render-user-data.py <server>   (a key of servers.json, e.g. classic)
 
 Secrets come from the environment and end up only in the user data, which on
 the server is readable by root alone.
+
+The agent (zendcraft.py) isn't embedded: Hetzner caps user data at 32 KiB and
+the agent keeps growing. The server downloads it from GitHub at AGENT_COMMIT
+(the commit the wake runs from) and checks it against the SHA-256 computed
+here, so it runs exactly the code that was reviewed.
 """
 
 import base64
 import gzip
+import hashlib
 import json
 import os
 import sys
@@ -66,6 +72,28 @@ WantedBy=multi-user.target
 """
 
 
+REPO = "malakhovtsev/zendcraft-net"
+
+# Downloads the agent and checks it. If that fails, nothing has been restored
+# yet and the agent that would delete this server isn't there, so it deletes
+# itself here rather than bill forever; the world in S3 is untouched.
+FETCH_AGENT = """\
+#!/bin/sh
+url="https://raw.githubusercontent.com/@REPO@/@COMMIT@/game-server/zendcraft.py"
+if curl -fsSL --retry 5 --retry-all-errors --max-time 60 -o /usr/local/bin/zendcraft.new "$url" &&
+   echo "@SHA256@  /usr/local/bin/zendcraft.new" | sha256sum -c --quiet -; then
+  install -m 0700 /usr/local/bin/zendcraft.new /usr/local/bin/zendcraft
+  rm -f /usr/local/bin/zendcraft.new
+  exit 0
+fi
+echo "Couldn't get the agent; deleting this server" >&2
+. /etc/zendcraft/env
+id=$(curl -fsS http://169.254.169.254/hetzner/v1/metadata/instance-id)
+curl -fsS -X DELETE -H "Authorization: Bearer $HCLOUD_TOKEN" "https://api.hetzner.cloud/v1/servers/$id"
+exit 1
+"""
+
+
 # Hetzner takes at most 32 KiB of user data, so files go in gzipped.
 USER_DATA_LIMIT = 32 * 1024
 
@@ -98,11 +126,19 @@ def unit(path, server):
     return text
 
 
+def fetch_agent():
+    commit = os.environ["AGENT_COMMIT"]
+    if len(commit) != 40 or any(c not in "0123456789abcdef" for c in commit):
+        sys.exit(f"AGENT_COMMIT must be a full commit SHA, not {commit!r}")
+    sha256 = hashlib.sha256((HERE / "zendcraft.py").read_bytes()).hexdigest()
+    return FETCH_AGENT.replace("@REPO@", REPO).replace("@COMMIT@", commit).replace("@SHA256@", sha256)
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     server = load_server(sys.argv[1])
-    missing = [var for var in SETTINGS.values() if not os.environ.get(var)]
+    missing = [var for var in [*SETTINGS.values(), "AGENT_COMMIT"] if not os.environ.get(var)]
     if missing:
         sys.exit(f"missing environment variables: {', '.join(missing)}")
     env_file = "".join(f"{name}={os.environ[var]}\n" for name, var in SETTINGS.items())
@@ -127,7 +163,7 @@ def main():
         file("/etc/zendcraft/env", env_file, "0600"),
         file("/etc/zendcraft/guard.nft", GUARD_NFT, "0600"),
         file("/etc/systemd/system/zendcraft-guard.service", GUARD_UNIT),
-        file("/usr/local/bin/zendcraft", (HERE / "zendcraft.py").read_text(), "0700"),
+        file("/etc/zendcraft/fetch-agent", fetch_agent(), "0700"),
         *(file(f"/etc/systemd/system/{u.name}", unit(u, server)) for u in units),
     ]
 
@@ -138,6 +174,8 @@ def main():
         "write_files": write_files,
         "runcmd": [
             "chmod 0700 /etc/zendcraft",
+            # Nothing else runs without the agent.
+            "/etc/zendcraft/fetch-agent || exit 1",
             "useradd --system --home-dir /srv/minecraft --shell /usr/sbin/nologin minecraft",
             "install -d -o minecraft -g minecraft -m 0750 /srv/minecraft",
             "ufw default deny incoming",

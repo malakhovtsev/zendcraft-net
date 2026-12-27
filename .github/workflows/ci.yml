@@ -107,6 +107,7 @@ jobs:
           BACKUP_BUCKET: zendcraft-world-backups-000000000000
           DDNS_DOMAIN: zendcraft.net
           SITE_BUCKET: zendcraft-site-000000000000
+          AGENT_COMMIT: 0000000000000000000000000000000000000000
         run: |
           set -o pipefail
           long() { head -c "$1" /dev/zero | tr '\0' x; }
