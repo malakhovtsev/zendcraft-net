@@ -1,0 +1,10 @@
+// Formatting shared by the bot and the API. Imports nothing, so the API
+// (whose image has only production dependencies) can use it without pulling
+// in the bot's AWS clients.
+
+export function duration(seconds: number) {
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
+}
