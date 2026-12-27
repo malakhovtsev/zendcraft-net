@@ -25,7 +25,7 @@ export function panelMessage(server: GameServerConfig, p: PanelRecord, online: n
       break;
     case 'up':
       content =
-        `🟢 ${name} is online · ${online} on` +
+        `🟢 ${name} is online · ${online} ${online === 1 ? 'player' : 'players'} on` +
         `\n-# ${by ? `Woken by ${by} · ` : ''}sleeps after ${idle(server.idleSeconds)} without players`;
       break;
     case 'failed':
