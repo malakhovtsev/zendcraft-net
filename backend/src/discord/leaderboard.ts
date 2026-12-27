@@ -1,8 +1,8 @@
-import { GetParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
-import { discordBot, GameServerConfig } from '../config';
+import { GameServerConfig } from '../config';
 import * as store from '../sessions/store';
 import { StoredStats } from '../sessions/store';
 import { Death, Session } from '../sessions/types';
+import { botConfigured, botUserId, discord } from './botApi';
 import { duration } from './format';
 
 // Each server's leaderboard: one message in its Discord category's
@@ -11,7 +11,6 @@ import { duration } from './format';
 // see the channel; never on the site.
 
 const TOP = 10;
-const API = 'https://discord.com/api/v10';
 
 const escape = (name: string) => name.replace(/[_*~`|\\]/g, (c) => `\\${c}`);
 const day = (iso: string) => `<t:${Math.floor(Date.parse(iso) / 1000)}:D>`;
@@ -148,27 +147,10 @@ export function leaderboardText(
   return board(label, rows, [TIME, DISTANCE, DEATHS], notes, now);
 }
 
-const ssm = new SSMClient({});
-let token: string | undefined;
-let botId: string | undefined;
-
-async function discord(path: string, init: RequestInit = {}) {
-  token ??= (
-    await ssm.send(new GetParameterCommand({ Name: discordBot.tokenParameter, WithDecryption: true }))
-  ).Parameter?.Value;
-  const res = await fetch(`${API}${path}`, {
-    ...init,
-    headers: { Authorization: `Bot ${token}`, 'Content-Type': 'application/json' },
-    signal: AbortSignal.timeout(4000),
-  });
-  if (!res.ok) throw new Error(`Discord answered ${res.status} for ${init.method ?? 'GET'} ${path.split('?')[0]}`);
-  return res.status === 204 ? null : res.json();
-}
-
 // Edits the bot's message in the channel, or posts it the first time.
 export async function refreshLeaderboard(server: GameServerConfig) {
   const channel = server.leaderboardChannelId;
-  if (!channel || !discordBot.tokenParameter) return;
+  if (!channel || !botConfigured()) return;
   const [sessions, deaths, stats] = await Promise.all([
     store.listSessions(server.id),
     store.listDeaths(server.id),
@@ -176,7 +158,7 @@ export async function refreshLeaderboard(server: GameServerConfig) {
   ]);
   const content = leaderboardText(server.label, sessions, deaths, stats);
   const body = JSON.stringify({ content, allowed_mentions: { parse: [] } });
-  botId ??= ((await discord('/users/@me')) as { id: string }).id;
+  const botId = await botUserId();
   const recent = (await discord(`/channels/${channel}/messages?limit=20`)) as { id: string; author: { id: string } }[];
   const mine = recent.find((m) => m.author.id === botId);
   if (mine) await discord(`/channels/${channel}/messages/${mine.id}`, { method: 'PATCH', body });
