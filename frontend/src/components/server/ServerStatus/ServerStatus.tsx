@@ -116,7 +116,7 @@ const ServerStatus = ({ loading, status, showPlayers = true, pingUrl, pingPlace,
       {isOnline && !isPaused && showPlayers && (
         <>
           <br />
-          Players online:{' '}
+          Players:{' '}
           <span className={styles.statusGroup}>
             <span className={`${styles.statusText} ${playerCount > 0 ? styles.online : styles.empty}`}>
               {playerCount}/{status?.maxPlayers ?? 20}
