@@ -97,9 +97,10 @@ resource "aws_iam_role_policy" "discord_wake_reply" {
 # Admin commands: /list and /check read the play sessions (nothing else in
 # the table); /whitelist and /kick go to the servers' command queues; the
 # servers' player lists (whitelist, ops, bans) are read from their backups.
+# The Wake up button updates the status message's record (UpdateItem).
 data "aws_iam_policy_document" "discord_table" {
   statement {
-    actions   = ["dynamodb:Query"]
+    actions   = ["dynamodb:Query", "dynamodb:UpdateItem"]
     resources = [aws_dynamodb_table.main.arn]
   }
 
@@ -164,6 +165,8 @@ resource "aws_lambda_function" "discord" {
       TABLE_NAME               = aws_dynamodb_table.main.name
       BACKUP_BUCKET            = aws_s3_bucket.world_backups.bucket
       DISCORD_ADMIN_CHANNEL_ID = var.discord_admin_channel_id
+      # Its own token, to edit the status message after a Wake up
+      DISCORD_BOT_TOKEN_PARAMETER = aws_ssm_parameter.discord_bot_token.name
     }
   }
 
@@ -219,5 +222,11 @@ data "aws_iam_policy_document" "api_discord_bot_token" {
 resource "aws_iam_role_policy" "api_discord_bot_token" {
   name   = "discord-bot-token"
   role   = aws_iam_role.api.id
+  policy = data.aws_iam_policy_document.api_discord_bot_token.json
+}
+
+resource "aws_iam_role_policy" "discord_bot_token" {
+  name   = "discord-bot-token"
+  role   = aws_iam_role.discord.id
   policy = data.aws_iam_policy_document.api_discord_bot_token.json
 }

@@ -32,6 +32,8 @@ export interface GameServerConfig {
   wakeRoleId?: string;
   commandQueueUrl?: string; // admin commands for its agent (/whitelist, /kick)
   leaderboardChannelId?: string; // where the bot keeps its leaderboard message
+  panelChannelId?: string; // where the bot keeps its status message with the Wake up button
+  idleSeconds?: number; // asleep after this long without players
 }
 
 export const gameServers: GameServerConfig[] = process.env.GAME_SERVERS

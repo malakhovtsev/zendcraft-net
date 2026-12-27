@@ -177,3 +177,19 @@ jobs:
             --data "$(jq -n --arg c "$text" '{content: $c}')" \
             "https://discord.com/api/v10/webhooks/$app/$token/messages/@original" > /dev/null
           echo "Discord reply updated"
+
+      # The status message in Discord shows "didn't start" and its Wake up
+      # button again. Same endpoint and token as the game server's events.
+      - name: Report the failed wake
+        if: failure() && steps.existing.outputs.awake != 'true'
+        run: |
+          token=$(aws ssm get-parameter --name /zendcraft/game-server/events-token \
+            --with-decryption --query Parameter.Value --output text)
+          echo "::add-mask::$token"
+          body=$(jq -cn --arg s "$(jq -r --arg k "$SERVER" '.[$k].id' game-server/servers.json)" \
+            --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{server: $s, events: [{type: "wake-failed", at: $at}]}')
+          curl -fsS -X POST https://zendcraft.net/api/game-events \
+            -H 'Content-Type: application/json' -H "X-Game-Events-Token: $token" \
+            -H "x-amz-content-sha256: $(printf '%s' "$body" | sha256sum | cut -d' ' -f1)" \
+            --data "$body" > /dev/null
+          echo "Reported"

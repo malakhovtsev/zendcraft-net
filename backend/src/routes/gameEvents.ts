@@ -3,6 +3,7 @@ import express, { Router } from 'express';
 import { gameServers, sessions } from '../config';
 import { refreshLeaderboard } from '../discord/leaderboard';
 import { setLiveDot } from '../discord/liveDot';
+import { updatePanel } from '../discord/panel';
 import { applyEvents } from '../sessions/events';
 import { GameEvent } from '../sessions/types';
 
@@ -37,7 +38,7 @@ function validEvent(e: unknown): e is GameEvent {
   if (typeof e !== 'object' || e === null) return false;
   const { type, player, at, reason, blocks, cause, stats } = e as Record<string, unknown>;
   if (typeof at !== 'string' || Number.isNaN(Date.parse(at))) return false;
-  if (type === 'up') return true;
+  if (type === 'up' || type === 'wake-failed') return true;
   if (type === 'stop') {
     if (blocks === undefined) return true;
     if (typeof blocks !== 'object' || blocks === null || Array.isArray(blocks)) return false;
@@ -67,21 +68,28 @@ router.post('/game-events', express.json({ limit: '64kb' }), async (req, res) =>
   // A finished session or a death changes the leaderboard. Never fails the
   // events: the next change refreshes it anyway.
   const config = gameServers.find((s) => s.id === server)!;
-  if (events.some((e: GameEvent) => e.type !== 'join' && e.type !== 'up')) {
+  if (events.some((e: GameEvent) => !['join', 'up', 'wake-failed'].includes(e.type))) {
     try {
       await refreshLeaderboard(config);
     } catch (err) {
       console.error('Leaderboard not refreshed:', (err as Error).message);
     }
   }
-  // The green dot on its Discord category: on when Minecraft is up (or
-  // someone joins, in case "up" was missed), off when it stops.
-  const last = [...events].reverse().find((e: GameEvent) => ['up', 'join', 'stop'].includes(e.type));
+  // Discord: the green dot on its category and its status message. Up (or
+  // anyone joining or leaving, in case "up" was missed) means online; stop,
+  // or the wake workflow giving up, means not.
+  const last = [...events].reverse().find((e: GameEvent) => ['up', 'join', 'leave', 'stop', 'wake-failed'].includes(e.type));
   if (last) {
+    const live = last.type !== 'stop' && last.type !== 'wake-failed';
     try {
-      await setLiveDot(config, last.type !== 'stop');
+      await setLiveDot(config, live);
     } catch (err) {
       console.error('Live dot not updated:', (err as Error).message);
+    }
+    try {
+      await updatePanel(config, { state: live ? 'up' : last.type === 'stop' ? 'asleep' : 'failed' });
+    } catch (err) {
+      console.error('Status message not updated:', (err as Error).message);
     }
   }
   res.json({ applied: events.length });

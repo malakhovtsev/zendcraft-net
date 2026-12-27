@@ -65,6 +65,9 @@ locals {
     wakeRoleId        = try(s.discord.wakeRoleId, "")
     # Where the bot keeps this server's leaderboard
     leaderboardChannelId = try(s.discord.leaderboardChannelId, "")
+    # Where the bot keeps its status message with the Wake up button
+    panelChannelId = try(s.discord.panelChannelId, "")
+    idleSeconds    = s.idleSeconds
     # Where admin commands for it go
     commandQueueUrl = aws_sqs_queue.game_server_commands[slug].url
   }])

@@ -4,6 +4,8 @@ export type GameEvent =
   | { type: 'leave'; player: string; at: string; reason?: string; blocks?: number }
   // Minecraft is up and answering (once per start)
   | { type: 'up'; at: string }
+  // The wake workflow gave up (the machine cleans itself up)
+  | { type: 'wake-failed'; at: string }
   // Minecraft stopped (sleep, restart, crash noticed): everyone is gone.
   | { type: 'stop'; at: string; blocks?: Record<string, number> }
   // A death message in the log, e.g. cause "was slain by Zombie"

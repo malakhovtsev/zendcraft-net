@@ -32,6 +32,7 @@ data "aws_iam_policy_document" "api_table" {
       "dynamodb:DeleteItem",
       "dynamodb:BatchWriteItem",
       "dynamodb:ConditionCheckItem",
+      "dynamodb:UpdateItem", # the Discord status message's record
     ]
     resources = [aws_dynamodb_table.main.arn]
   }
