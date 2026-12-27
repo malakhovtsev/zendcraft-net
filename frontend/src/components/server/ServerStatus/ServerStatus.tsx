@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import Hint from '@/components/ui/Hint/Hint'
 import styles from './ServerStatus.module.css'
 import { signal, usePing } from './usePing'
@@ -55,7 +56,7 @@ const ServerStatus = ({ loading, status, showPlayers = true, pingUrl, pingPlace,
   let statusClass = styles.offline
   let lampIcon = '/images/status/lamp-off.png'
   let lampAlt = 'Offline'
-  let hint: string | null = null
+  let hint: ReactNode = null
 
   if (status?.comingSoon) {
     // Not running on purpose, like Paused: orange, lamp off.
@@ -77,7 +78,13 @@ const ServerStatus = ({ loading, status, showPlayers = true, pingUrl, pingPlace,
     statusText = 'Sleeping'
     statusClass = styles.sleeping
     lampAlt = 'Sleeping'
-    hint = 'It sleeps while nobody plays, to save resources. Use /wake-up on Discord to start it.'
+    hint = (
+      <>
+        It sleeps while nobody plays, to save resources.
+        <br />
+        Use /wake-up on Discord to start it.
+      </>
+    )
   } else if (state === 'waking') {
     statusText = 'Waking up...'
     statusClass = styles.sleeping
@@ -111,7 +118,7 @@ const ServerStatus = ({ loading, status, showPlayers = true, pingUrl, pingPlace,
           <br />
           Players online:{' '}
           <span className={styles.statusGroup}>
-            <span className={`${styles.statusText} ${playerCount > 0 ? styles.online : styles.offline}`}>
+            <span className={`${styles.statusText} ${playerCount > 0 ? styles.online : styles.empty}`}>
               {playerCount}/{status?.maxPlayers ?? 20}
             </span>
             {/* Signal bars like the in-game server list, from a real ping. */}

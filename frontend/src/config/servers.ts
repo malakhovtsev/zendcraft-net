@@ -63,7 +63,7 @@ export const servers: ServerConfig[] = [
     title: 'Java Edition: Creative Mode',
     tagline: {
       word: 'CREATIVE',
-      hint: 'Unlimited blocks, flying and no mobs: just building, in the old city map from 2019 to 2022.',
+      hint: 'Unlimited blocks, flying and no mobs: just building, in the old city map from 2016 to 2022.',
     },
     headerImage: '/images/header/java-creative.webp',
     region: { name: 'US East', flag: 'US' },
