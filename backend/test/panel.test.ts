@@ -6,32 +6,32 @@ vi.mock('../src/sessions/store', () => ({ updatePanel: mocks.updatePanel, listOn
 
 const { panelMessage, updatePanel } = await import('../src/discord/panel');
 const server = { slug: 'creative', label: 'Creative', idleSeconds: 1800, host: 'creative.zendcraft.net', port: 25565 } as never;
-const ip = '\nIP: `creative.zendcraft.net` · Java 1.17.1';
+const ip = '\n\nIP: `creative.zendcraft.net` · Java 1.17.1';
 const woke = { wokeBy: '123', wokeAt: '2026-12-27T10:00:00Z' };
 const button = (m: { components: { components: { custom_id: string }[] }[] }) => m.components[0]?.components[0]?.custom_id;
 
 describe('status message', () => {
   it('asleep: who woke it last, and the button', () => {
     const m = panelMessage(server, { state: 'asleep', ...woke }, 0, '1.17.1');
-    expect(m.content).toBe(`🟠 **Sleeping**${ip}\n-# Last woken by <@123> <t:1798365600:R>`);
+    expect(m.content).toBe(`🟠 **Sleeping**\n-# Last woken by <@123> <t:1798365600:R>${ip}`);
     expect(button(m)).toBe('wake:creative');
     expect(m.allowed_mentions).toEqual({ parse: [] }); // never pings
   });
 
   it('asleep, never woken from Discord: just the state', () => {
-    expect(panelMessage(server, {}, 0, '1.17.1').content).toBe(`🟠 **Sleeping**${ip}`);
+    expect(panelMessage(server, {}, 0, '1.17.1').content).toBe('🟠 **Sleeping**\n\nIP: `creative.zendcraft.net` · Java 1.17.1');
   });
 
   it('waking: who woke it, button greyed out', () => {
     const m = panelMessage(server, { state: 'waking', ...woke }, 0, '1.17.1');
-    expect(m.content).toBe(`🟠 **Waking up…**${ip}\n-# Woken by <@123> <t:1798365600:R>`);
+    expect(m.content).toBe(`🟠 **Waking up…**\n-# Woken by <@123> <t:1798365600:R>${ip}`);
     expect(m.components[0].components[0]).toMatchObject({ disabled: true, style: 2 });
   });
 
   it('up: players and the idle time, no button', () => {
     const m = panelMessage(server, { state: 'up', ...woke }, 2, '1.17.1');
     expect(m.content).toBe(
-      `🟢 **Online** · 2 players${ip}\n-# Woken by <@123> <t:1798365600:R> · sleeps after 30 min without players`,
+      `🟢 **Online** · 2 players\n-# Woken by <@123> <t:1798365600:R> · sleeps after 30 min without players${ip}`,
     );
     expect(m.components).toEqual([]);
     expect(panelMessage(server, { state: 'up' }, 1).content).toContain('· 1 player');
@@ -40,13 +40,20 @@ describe('status message', () => {
   it('a custom port: in the address, with a note not to share it, and no version until known', () => {
     const classic = { slug: 'classic', label: 'Classic', host: 'java.zendcraft.net', port: 21337 } as never;
     expect(panelMessage(classic, {}, 0).content).toBe(
-      "🟠 **Sleeping**\nIP: `java.zendcraft.net:21337`\n-# Custom port for security reasons on older versions, don't share",
+      "🟠 **Sleeping**\n\nIP: `java.zendcraft.net:21337`\n-# Custom port for security reasons on older versions, don't share",
+    );
+  });
+
+  it('the waker under the state, the port note under the IP', () => {
+    const classic = { slug: 'classic', label: 'Classic', host: 'java.zendcraft.net', port: 21337 } as never;
+    expect(panelMessage(classic, { state: 'asleep', ...woke }, 0).content).toBe(
+      "🟠 **Sleeping**\n-# Last woken by <@123> <t:1798365600:R>\n\nIP: `java.zendcraft.net:21337`\n-# Custom port for security reasons on older versions, don't share",
     );
   });
 
   it("failed: says so, and the button's back", () => {
     const m = panelMessage(server, { state: 'failed', ...woke }, 0, '1.17.1');
-    expect(m.content).toBe(`🔴 **Didn't start**${ip}\n-# Try again in a few minutes`);
+    expect(m.content).toBe(`🔴 **Didn't start**\n-# Try again in a few minutes${ip}`);
     expect(button(m)).toBe('wake:creative');
   });
 });
