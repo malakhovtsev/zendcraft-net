@@ -10,5 +10,18 @@
     "memory": { "min": "1G", "max": "2G" },
     "idleSeconds": 7200,
     "discord": { "categoryId": "1389001045300088832", "wakeRoleId": "1389000775077855292" }
+  },
+  "creative": {
+    "label": "Creative",
+    "id": "java-creative",
+    "description": "Minecraft Java 1.17.1 server (Creative)",
+    "hetzner": { "name": "zendcraft-creative", "type": "cpx21", "location": "ash", "image": "ubuntu-24.04" },
+    "port": 25565,
+    "dnsHost": "creative",
+    "javaPackage": "openjdk-17-jre-headless",
+    "memory": { "min": "1G", "max": "3G" },
+    "idleSeconds": 1800,
+    "discord": { "categoryId": "1378934485609086986", "wakeRoleId": "1378934864937750598" },
+    "history": "The city world (Gorod), last played 2022-06-14 on Forge 37.1.1 for 1.17.1 with WorldEdit 7.2.7, CMDCam 1.5.0 and CreativeCore 2.0.0 (none add blocks). Runs on plain 1.17.1 since 2026-12; the original archive is kept as java-creative/original/Gorod_ready_v1.rar in the backups bucket."
   }
 }
