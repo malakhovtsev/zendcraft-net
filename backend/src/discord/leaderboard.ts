@@ -86,7 +86,7 @@ function leaders(rows: Row[], columns: Column[]) {
   if (!lines.length) return [];
   const widths = [0, 1, 2].map((i) => Math.max(...lines.map((l) => l[i].length)));
   return [
-    '🏆 **Leaders**',
+    '**Leaders**',
     '```',
     ...lines.map(([stat, name, value]) => `${stat.padEnd(widths[0])} ${name.padEnd(widths[1])} ${value.padStart(widths[2])}`),
     '```',
@@ -94,7 +94,8 @@ function leaders(rows: Row[], columns: Column[]) {
 }
 
 function board(label: string, rows: Row[], columns: Column[], notes: string[], now: Date) {
-  const lines = [`## 🏆 ${label} leaderboard`];
+  // No title: the channel and its category say what it is.
+  const lines: string[] = [];
   if (!rows.length) lines.push('Nobody has played yet.');
   else lines.push(...table(rows, columns), ...leaders(rows, columns));
   // One small line each, so they don't run together.
