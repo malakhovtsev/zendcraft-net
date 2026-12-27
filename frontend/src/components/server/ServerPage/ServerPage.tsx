@@ -185,6 +185,7 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
             tilesUrl={server.map.tiles}
             liveUrl={server.map.live}
             live={!loading && status?.state === 'online'}
+            startRadius={server.map.startRadius}
           />
         </>
       )}

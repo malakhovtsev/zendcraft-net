@@ -1,14 +1,20 @@
 name: Render World Map
 
-# Draws the explored Classic world from the latest backup and publishes
-# the tiles at zendcraft.net/map-tiles/java-1.5.2/. Started whenever a new
-# backup lands (infra/map_trigger.tf), weekly as a safety net, and on demand;
-# does nothing if the backup hasn't changed since the last render.
+# Draws a server's explored world from its latest backup and publishes the
+# tiles at zendcraft.net/map-tiles/<id>/, for every server in
+# game-server/servers.json with "map": true. Started whenever one of their
+# backups lands (infra/map_trigger.tf), weekly for all as a safety net, and on
+# demand; does nothing for a server whose backup hasn't changed since its
+# last render.
 on:
   schedule:
     - cron: '30 5 * * 1' # Mondays 05:30 UTC, in case a trigger was missed
   workflow_dispatch:
     inputs:
+      server:
+        description: Which server (a key of game-server/servers.json); empty for all with a map
+        type: string
+        default: ''
       force:
         description: Render even if the world hasn't changed
         type: boolean
@@ -18,23 +24,43 @@ permissions:
   id-token: write
   contents: read
 
-concurrency:
-  group: map-render
-  cancel-in-progress: false
-
 env:
   AWS_REGION: us-east-2
   DEPLOY_ROLE_ARN: arn:aws:iam::476287788555:role/zendcraft-github-deploy
   BACKUP_BUCKET: zendcraft-world-backups-476287788555
-  BACKUP_KEY: java-1.5.2/world.tar.gz
   SITE_BUCKET: zendcraft-site-476287788555
-  TILES_PREFIX: map-tiles/java-1.5.2
   DISTRIBUTION_ID: E1S67IML931NSV
 
 jobs:
-  render:
+  servers:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: list
+        env:
+          ONLY: ${{ inputs.server }}
+        run: |
+          list=$(jq -c --arg only "$ONLY" '[to_entries[] | select(.value.map == true)
+            | select($only == "" or .key == $only) | {slug: .key, id: .value.id}]' game-server/servers.json)
+          [ "$list" != "[]" ] || { echo "::error::No server with a map matches '$ONLY'"; exit 1; }
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+
+  render:
+    needs: servers
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        server: ${{ fromJSON(needs.servers.outputs.list) }}
+    concurrency:
+      group: map-render-${{ matrix.server.slug }}
+      cancel-in-progress: false
+    env:
+      BACKUP_KEY: ${{ matrix.server.id }}/world.tar.gz
+      TILES_PREFIX: map-tiles/${{ matrix.server.id }}
 
     steps:
       - uses: actions/checkout@v4
@@ -71,8 +97,9 @@ jobs:
           aws s3api get-object --bucket "$BACKUP_BUCKET" --key "$BACKUP_KEY" \
             --version-id "${{ steps.check.outputs.version }}" "$RUNNER_TEMP/world.tar.gz" > /dev/null
           tar -xzf "$RUNNER_TEMP/world.tar.gz" -C "$RUNNER_TEMP/world" ./world/region ./world/level.dat
+          # 1.13+ worlds take their block colours from the matching Minecraft client
           python map/render.py "$RUNNER_TEMP/world/world" "$RUNNER_TEMP/tiles" \
-            --source "${{ steps.check.outputs.version }}"
+            --source "${{ steps.check.outputs.version }}" --client-jar auto
 
       - name: Publish
         if: steps.check.outputs.skip != 'true'

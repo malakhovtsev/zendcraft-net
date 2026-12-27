@@ -23,6 +23,9 @@ interface WorldMapProps {
   liveUrl?: string
   // Only poll it while the server is online.
   live?: boolean
+  // Open on this many blocks around spawn instead of all the explored land
+  // (for a world explored far beyond where people build).
+  startRadius?: number
 }
 
 const SCALE_STEPS = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000]
@@ -31,7 +34,7 @@ const STALE_MS = 2 * 60_000 // older than this, the game server stopped updating
 
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
 
-const WorldMap = ({ tilesUrl, liveUrl, live = false }: WorldMapProps) => {
+const WorldMap = ({ tilesUrl, liveUrl, live = false, startRadius }: WorldMapProps) => {
   const container = useRef<HTMLDivElement>(null)
   const heads = useRef<import('leaflet').LayerGroup | null>(null)
   const project = useRef<((x: number, z: number) => import('leaflet').LatLng) | null>(null)
@@ -113,7 +116,14 @@ const WorldMap = ({ tilesUrl, liveUrl, live = false }: WorldMapProps) => {
         setScaleBar({ blocks, px: Math.round(blocks * pxPerBlock) })
       }
       map.on('zoomend', updateScale)
-      map.fitBounds(land)
+      map.fitBounds(
+        startRadius
+          ? L.latLngBounds(
+              toLatLng(meta.spawn[0] - startRadius, meta.spawn[1] + startRadius),
+              toLatLng(meta.spawn[0] + startRadius, meta.spawn[1] - startRadius),
+            )
+          : land,
+      )
       updateScale()
       map.on('mousemove', (e) => {
         setCursor([
@@ -130,7 +140,7 @@ const WorldMap = ({ tilesUrl, liveUrl, live = false }: WorldMapProps) => {
       setReady(false)
       map?.remove()
     }
-  }, [meta, tilesUrl])
+  }, [meta, tilesUrl, startRadius])
 
   // Live heads: polled only while the server is online, cleared otherwise.
   useEffect(() => {

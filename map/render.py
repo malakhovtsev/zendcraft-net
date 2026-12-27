@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
-"""Top-down map of a Minecraft Java 1.2-1.12 (Anvil, numeric block IDs) world,
-cut into Leaflet tiles.
+"""Top-down map of a Minecraft Java world (Anvil: 1.2 on, numeric block IDs
+before 1.13, block names after), cut into Leaflet tiles.
 
-  render.py WORLD_DIR OUT_DIR [--radius BLOCKS]
+  render.py WORLD_DIR OUT_DIR [--radius BLOCKS] [--client-jar CLIENT.jar]
+
+A 1.13+ world needs the matching Minecraft client jar, which the block
+colours are worked out from (blocks.py). Worlds upgraded from older versions
+mix both formats; both are drawn.
 
 Draws every explored chunk (or only a radius around spawn). Player files are
 never read: where online players are comes live from the game server.
@@ -19,6 +23,7 @@ import io
 import json
 import math
 import struct
+import sys
 import time
 import zlib
 from pathlib import Path
@@ -171,58 +176,129 @@ SKIP = {0, 6, 27, 28, 30, 31, 32, 37, 38, 39, 40, 50, 51, 55, 59, 63, 64, 65, 66
 WATER = {8, 9}
 
 
-def build_palette():
-    palette = np.zeros((4096, 3), dtype=np.float32)
-    palette[:] = DEFAULT
-    for block, rgb in COLOURS.items():
-        palette[block] = rgb
-    skip = np.zeros(4096, dtype=bool)
-    skip[list(SKIP)] = True
-    return palette, skip
+LEGACY_IDS = 4096  # numeric IDs take 0..4095; 1.13+ block names get IDs from here
+
+
+class Blocks:
+    """One ID space for both formats: legacy numeric IDs as they are, 1.13+
+    block names numbered from LEGACY_IDS as they turn up."""
+
+    def __init__(self, modern_colours=None, modern_water=()):
+        self.modern = modern_colours or {}
+        self.modern_water = set(modern_water)
+        self.names = {}
+        self.colours = [np.array(DEFAULT, dtype=np.float32)] * LEGACY_IDS
+        for block, rgb in COLOURS.items():
+            self.colours[block] = np.array(rgb, dtype=np.float32)
+        self.skip = [False] * LEGACY_IDS
+        for block in SKIP:
+            self.skip[block] = True
+        self.water = [False] * LEGACY_IDS
+        for block in WATER:
+            self.water[block] = True
+        self.unknown = set()
+        self._tables = None
+
+    def id(self, name):
+        if name not in self.names:
+            self._tables = None
+            self.names[name] = len(self.colours)
+            rgb = self.modern.get(name, DEFAULT)
+            if name not in self.modern:
+                self.unknown.add(name)
+            self.colours.append(np.array(DEFAULT if rgb is None else rgb, dtype=np.float32))
+            self.skip.append(rgb is None)
+            self.water.append(name in self.modern_water)
+        return self.names[name]
+
+    def tables(self):
+        """(colours, skip, water) arrays indexed by ID; rebuilt only when new names turned up."""
+        if self._tables is None:
+            self._tables = np.array(self.colours), np.array(self.skip), np.array(self.water)
+        return self._tables
 
 
 # --- rendering -----------------------------------------------------------------
 
 
-def chunk_top(level, skip):
+def unpack_states(data, palette_size, spanning):
+    """1.13+ block state indices of one section (4096, in y/z/x order) from
+    its packed longs: since 1.16 values don't cross longs, before they do."""
+    if data is None or palette_size <= 1:
+        return np.zeros(4096, dtype=np.uint16)
+    bits = max(4, (palette_size - 1).bit_length())
+    mask = np.uint64((1 << bits) - 1)
+    words = np.asarray(data).view(">u8").astype(np.uint64)
+    if not spanning:
+        per = 64 // bits
+        shifts = (np.arange(per, dtype=np.uint64) * np.uint64(bits))[None, :]
+        return ((words[:, None] >> shifts) & mask).reshape(-1)[:4096].astype(np.uint16)
+    start = np.arange(4096, dtype=np.uint64) * np.uint64(bits)
+    word, offset = start // np.uint64(64), start % np.uint64(64)
+    words = np.append(words, np.uint64(0))
+    low = words[word] >> offset
+    # The rest from the next long, where the value runs over (no shift by 64)
+    spill = offset + np.uint64(bits) > np.uint64(64)
+    high = np.where(spill, words[word + np.uint64(1)] << ((np.uint64(64) - offset) % np.uint64(64)), np.uint64(0))
+    return ((low | high) & mask).astype(np.uint16)
+
+
+def chunk_sections(nbt, blocks):
+    """{section Y: [y][z][x] block IDs} of a chunk in any Anvil format, or
+    None for a 1.13+ chunk the game hasn't finished generating."""
+    sections, packed = {}, []  # packed: (Y, palette names, longs, spanning)
+    if "sections" in nbt:  # 1.18 on: no Level, palettes under block_states
+        if nbt.get("Status", "full").removeprefix("minecraft:") != "full":
+            return None
+        for s in nbt["sections"]:
+            if states := s.get("block_states"):
+                packed.append((s["Y"], [p["Name"] for p in states["palette"]], states.get("data"), False))
+    else:
+        level = nbt.get("Level", {})
+        if "Status" in level and level["Status"].removeprefix("minecraft:") not in ("full", "postprocessed"):
+            return None
+        spanning = nbt.get("DataVersion", 0) < 2529  # 1.16 (20w17a) stopped values crossing longs
+        for s in level.get("Sections", []):
+            if "Blocks" in s:  # before 1.13: numeric IDs, plus 4 more bits in Add
+                ids = np.frombuffer(s["Blocks"], dtype=np.uint8).astype(np.uint16)
+                if "Add" in s:
+                    add = np.frombuffer(s["Add"], dtype=np.uint8)
+                    nibbles = np.empty(4096, dtype=np.uint16)
+                    nibbles[0::2] = add & 0x0F
+                    nibbles[1::2] = add >> 4
+                    ids = ids | (nibbles << 8)
+                sections[s["Y"]] = ids.reshape(16, 16, 16)
+            elif "Palette" in s:
+                packed.append((s["Y"], [p["Name"] for p in s["Palette"]], s.get("BlockStates"), spanning))
+    for y, names, data, spanning in packed:
+        lookup = np.array([blocks.id(n) for n in names], dtype=np.uint16)
+        sections[y] = lookup[unpack_states(data, len(names), spanning)].reshape(16, 16, 16)
+    return sections or None
+
+
+def chunk_top(sections, skip, water):
     """Per column of a chunk: (top block ID, its height, water depth above it).
     Arrays are 16x16, indexed [z][x]."""
-    sections = {}
-    for s in level.get("Sections", []):
-        blocks = np.frombuffer(s["Blocks"], dtype=np.uint8).astype(np.uint16)
-        if "Add" in s:
-            add = np.frombuffer(s["Add"], dtype=np.uint8)
-            nibbles = np.empty(4096, dtype=np.uint16)
-            nibbles[0::2] = add & 0x0F
-            nibbles[1::2] = add >> 4
-            blocks = blocks | (nibbles << 8)
-        sections[s["Y"]] = blocks.reshape(16, 16, 16)  # [y][z][x]
-    if not sections:
-        return None
+    y_min = min(sections) * 16
+    column = np.zeros(((max(sections) - min(sections) + 1) * 16, 16, 16), dtype=np.uint16)  # [y][z][x]
+    for y, ids in sections.items():
+        column[y * 16 - y_min : y * 16 - y_min + 16] = ids
 
-    column = np.zeros((256, 16, 16), dtype=np.uint16)  # [y][z][x]
-    for y, blocks in sections.items():
-        if 0 <= y < 16:
-            column[y * 16 : y * 16 + 16] = blocks
+    solid = ~skip[column]
+    found = solid.any(axis=0)
+    top = column.shape[0] - 1 - solid[::-1].argmax(axis=0)  # index of the topmost drawn block
+    zz, xx = np.indices((16, 16))
+    ids = np.where(found, column[top, zz, xx], 0).astype(np.uint16)
+    heights = np.where(found, top + y_min, 0).astype(np.int16)
 
-    ids = np.zeros((16, 16), dtype=np.uint16)
-    heights = np.zeros((16, 16), dtype=np.int16)
-    depth = np.zeros((16, 16), dtype=np.int16)
-    top = max(sections) * 16 + 15
-    for z in range(16):
-        for x in range(16):
-            for y in range(top, -1, -1):
-                b = column[y, z, x]
-                if skip[b]:
-                    continue
-                ids[z, x], heights[z, x] = b, y
-                if b in WATER:
-                    # Drawn as water; count down to the floor for its shade.
-                    floor = y
-                    while floor > 0 and column[floor - 1, z, x] in WATER and y - floor < 30:
-                        floor -= 1
-                    depth[z, x] = y - floor + 1
-                break
+    # Drawn as water: count down to the floor (at most 30 more) for its shade.
+    wet = water[column]
+    depth = np.where(found & wet[top, zz, xx], 1, 0).astype(np.int16)
+    alive = depth.astype(bool)
+    for k in range(1, 31):
+        below = top - k
+        alive &= (below >= 0) & wet[np.clip(below, 0, None), zz, xx]
+        depth += alive
     return ids, heights, depth
 
 
@@ -247,7 +323,8 @@ def chunk_bounds(world, radius, spawn):
     return x0, z0, x1, z1
 
 
-def render(world, radius):
+def render(world, radius, blocks=None):
+    blocks = blocks or Blocks()
     level = read_nbt(gzip.decompress((world / "level.dat").read_bytes()))["Data"]
     spawn = (level["SpawnX"], level["SpawnZ"])
     bx0, bz0, bx1, bz1 = chunk_bounds(world, radius, spawn)
@@ -262,8 +339,6 @@ def render(world, radius):
     width = math.ceil((bx1 - x0) / step) * step
     height = math.ceil((bz1 - z0) / step) * step
 
-    palette, skip = build_palette()
-    palette = palette.astype(np.uint8)
     ids = np.zeros((height, width), dtype=np.uint16)
     heights = np.zeros((height, width), dtype=np.int16)
     depth = np.zeros((height, width), dtype=np.int16)
@@ -277,9 +352,11 @@ def render(world, radius):
             wx, wz = rx * 512 + cx * 16, rz * 512 + cz * 16
             if wx + 16 <= bx0 or wx >= bx1 or wz + 16 <= bz0 or wz >= bz1:
                 continue
-            result = chunk_top(nbt["Level"], skip)
-            if result is None:
+            sections = chunk_sections(nbt, blocks)
+            if sections is None:
                 continue
+            _, skip, water = blocks.tables()
+            result = chunk_top(sections, skip, water)
             px, pz = wx - x0, wz - z0
             cids, ch, cd = result
             ids[pz : pz + 16, px : px + 16] = cids
@@ -293,7 +370,8 @@ def render(world, radius):
         known[bz1 - z0 :] = False
 
     # Shade in strips of rows to keep memory down on big worlds.
-    water_ids = np.array(sorted(WATER), dtype=np.uint16)
+    palette, _, water = blocks.tables()
+    palette = palette.astype(np.uint8)
     image = np.zeros((height, width, 4), dtype=np.uint8)
     for r0 in range(0, height, 512):
         r1 = min(height, r0 + 512)
@@ -301,7 +379,7 @@ def render(world, radius):
         north = heights[max(0, r0 - 1) : r1 - 1].astype(np.float32)
         if r0 == 0:
             north = np.vstack([h[:1], north])
-        is_water = np.isin(ids[r0:r1], water_ids)
+        is_water = water[ids[r0:r1]]
         # Relief: lighter where the land rises to the north, darker where it falls.
         shade = np.where(is_water, 1.0, np.clip(1 + (h - north) * 0.08, 0.7, 1.25))
         # Deeper water is darker.
@@ -351,9 +429,32 @@ def main():
     parser.add_argument("--radius", type=int, default=0, help="only blocks this far from spawn (default: the whole explored world)")
     parser.add_argument("--preview", type=Path, help="also save the whole map as one PNG")
     parser.add_argument("--source", help="recorded in map.json, e.g. the backup's S3 version")
+    parser.add_argument(
+        "--client-jar",
+        help="the world's Minecraft client jar, for 1.13+ block colours; 'auto' downloads the one level.dat names",
+    )
     args = parser.parse_args()
 
-    image, meta = render(args.world, args.radius)
+    if args.client_jar == "auto":
+        level = read_nbt(gzip.decompress((args.world / "level.dat").read_bytes()))["Data"]
+        # 1451 is the first data version with block names (17w47a, before 1.13)
+        if level.get("DataVersion", 0) >= 1451:
+            from blocks import fetch_client
+
+            args.client_jar = fetch_client(level["Version"]["Name"], args.out.parent / "clients")
+        else:
+            args.client_jar = None
+    if args.client_jar:
+        from blocks import block_colours
+
+        blocks = Blocks(*block_colours(args.client_jar))
+    else:
+        blocks = Blocks()
+    image, meta = render(args.world, args.radius, blocks)
+    if blocks.names and not args.client_jar:
+        print(f"warning: {len(blocks.names)} kinds of 1.13+ blocks drawn grey; pass --client-jar", file=sys.stderr)
+    elif blocks.unknown:
+        print(f"warning: no colour for {len(blocks.unknown)} block(s), drawn grey: {sorted(blocks.unknown)[:10]}", file=sys.stderr)
     if args.source:
         meta["source"] = args.source
     if args.preview:

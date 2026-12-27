@@ -1,4 +1,4 @@
-# Redraws the world map whenever a new world backup lands (every sleep, and
+# Redraws a world's map whenever a new backup of it lands (every sleep, and
 # nightly while the server runs): S3 calls this tiny function, which starts
 # the "Render World Map" workflow. It uses the same narrow GitHub token as
 # /wake-up. A Lambda rather than an EventBridge API destination, because that
@@ -6,6 +6,9 @@
 
 locals {
   map_trigger_function_name = "zendcraft-map-trigger"
+
+  # Servers whose world is drawn as a map ("map": true in servers.json)
+  map_servers = { for slug, s in local.game_servers : slug => s if try(s.map, false) }
 }
 
 data "archive_file" "map_trigger" {
@@ -15,8 +18,12 @@ data "archive_file" "map_trigger" {
   source {
     filename = "index.mjs"
     content  = <<-JS
-      // Starts the map workflow; S3 retries the call if this throws.
-      export const handler = async () => {
+      // Starts the map workflow for the server whose backup just landed
+      // (keys are <id>/world.tar.gz); S3 retries the call if this throws.
+      export const handler = async (event) => {
+        const key = decodeURIComponent(event.Records[0].s3.object.key.replace(/\+/g, ' '))
+        const server = JSON.parse(process.env.SERVERS_BY_ID)[key.split('/')[0]]
+        if (!server) return console.log('No map for ' + key)
         const url = 'https://api.github.com/repos/' + process.env.GITHUB_REPO +
           '/actions/workflows/map-render.yml/dispatches'
         const res = await fetch(url, {
@@ -26,11 +33,11 @@ data "archive_file" "map_trigger" {
             Accept: 'application/vnd.github+json',
             'User-Agent': 'zendcraft-map-trigger',
           },
-          body: JSON.stringify({ ref: 'main' }),
+          body: JSON.stringify({ ref: 'main', inputs: { server } }),
           signal: AbortSignal.timeout(8000),
         })
         if (!res.ok) throw new Error('GitHub answered ' + res.status + ': ' + (await res.text()))
-        console.log('Map render started')
+        console.log('Map render started for ' + server)
       }
     JS
   }
@@ -64,8 +71,9 @@ resource "aws_lambda_function" "map_trigger" {
 
   environment {
     variables = {
-      GITHUB_REPO  = "malakhovtsev/zendcraft-net"
-      GITHUB_TOKEN = var.github_wake_token
+      GITHUB_REPO   = "malakhovtsev/zendcraft-net"
+      GITHUB_TOKEN  = var.github_wake_token
+      SERVERS_BY_ID = jsonencode({ for slug, s in local.map_servers : s.id => slug })
     }
   }
 
@@ -84,11 +92,14 @@ resource "aws_lambda_permission" "map_trigger_from_s3" {
 resource "aws_s3_bucket_notification" "world_backups" {
   bucket = aws_s3_bucket.world_backups.id
 
-  lambda_function {
-    lambda_function_arn = aws_lambda_function.map_trigger.arn
-    events              = ["s3:ObjectCreated:*"]
-    filter_prefix       = "java-1.5.2/"
-    filter_suffix       = "world.tar.gz"
+  dynamic "lambda_function" {
+    for_each = local.map_servers
+    content {
+      lambda_function_arn = aws_lambda_function.map_trigger.arn
+      events              = ["s3:ObjectCreated:*"]
+      filter_prefix       = "${lambda_function.value.id}/"
+      filter_suffix       = "world.tar.gz"
+    }
   }
 
   depends_on = [aws_lambda_permission.map_trigger_from_s3]
