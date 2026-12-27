@@ -12,6 +12,6 @@ Each server's category has a read-only leaderboard channel (`leaderboardChannelI
 
 ## Live dot
 
-While a server is up, the bot adds 🟢 Live to the end of its Discord category name (`☕ Java Classic 🟢 Live`) and removes it when Minecraft stops. It follows the agent's `up` event (sent once Minecraft answers), any `join` and the `stop` event. Discord allows two renames per channel per 10 minutes, so it shows only up or down; if a rename is refused, the next event puts it right.
+While a server is up, the bot adds 🟢 Online to the end of its Discord category name (`☕ Java Classic 🟢 Online`) and removes it when Minecraft stops. It follows the agent's `up` event (sent once Minecraft answers), any `join` and the `stop` event. Discord allows two renames per channel per 10 minutes, so it shows only up or down; if a rename is refused, the next event puts it right.
 
 The bot needs **Manage Channels** on each category, and on the category only: deny it on the channels inside, so a leaked token could at worst rename or delete the category (its channels survive and can be dragged back; a new category means a new `discordCategoryId` in `servers.json`).
