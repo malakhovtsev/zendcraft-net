@@ -290,6 +290,55 @@ describe('/wake-up', () => {
   });
 });
 
+const press = (slug: string, roles: string[]) => ({
+  type: 3,
+  application_id: 'app-1',
+  token: 'interaction-token',
+  data: { custom_id: `wake:${slug}` },
+  member: { roles, user: { id: 'user-1' } },
+});
+
+// Presses the button the way production does; returns the first answer and
+// the follow-up's requests.
+async function pressButton(p: ReturnType<typeof press>) {
+  const first = JSON.parse((await handler(signed(p)))!.body);
+  if (first.type !== 6) return { first, calls: [] as string[] };
+  const event = JSON.parse(mocks.lambdaSend.mock.calls[0][0].input.Payload);
+  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(null, { status: 204 }));
+  await handler(event);
+  return { first, calls: fetchSpy.mock.calls.map(([url, init]) => `${init?.method} ${url} ${init?.body ?? ''}`) };
+}
+
+describe('the Wake up button', () => {
+  it('refuses players without the role, privately', async () => {
+    const { first } = await pressButton(press('creative', ['role-classic']));
+    expect(first.data).toEqual({ content: 'Only players with the Creative role can wake it up.', flags: 64 });
+  });
+
+  it('starts the wake for its own server, with no reply of its own', async () => {
+    mocks.findServer.mockResolvedValue(null);
+    const { first, calls } = await pressButton(press('creative', ['role-creative']));
+    expect(first.type).toBe(6);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain('api.github.com');
+    expect(calls[0]).toContain('"server":"creative"');
+  });
+
+  it("says privately when it's already up", async () => {
+    mocks.findServer.mockResolvedValue({ status: 'running', goingToSleep: false });
+    const { calls } = await pressButton(press('creative', ['role-creative']));
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain('/webhooks/app-1/interaction-token');
+    expect(calls[0]).toContain('already up or waking');
+    expect(calls[0]).toContain('"flags":64');
+  });
+
+  it('ignores buttons it never made', async () => {
+    const { first } = await pressButton({ ...press('creative', ['role-creative']), data: { custom_id: 'other' } });
+    expect(first.data.content).toBe('Unknown button.');
+  });
+});
+
 const admin = (name: string, nickname?: string, channel = 'admin-channel') => ({
   ...command(name, [], null),
   channel_id: channel,

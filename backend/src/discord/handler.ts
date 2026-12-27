@@ -1,5 +1,5 @@
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
-import { handleCommand, Interaction, quickReply, Reply } from './commands';
+import { handleCommand, Interaction, quickButton, quickReply, Reply, wakeButton } from './commands';
 import { isFromDiscord } from './verify';
 
 // Discord gives 3 s for the first answer, and asking Hetzner (Germany) and
@@ -41,9 +41,10 @@ export async function handler(event: UrlEvent | FollowUpEvent) {
 
   const interaction = JSON.parse(body) as Interaction;
   if (interaction.type === 1) return json(200, { type: 1 }); // PING, when the endpoint is saved
-  if (interaction.type !== 2) return json(400, { error: 'unsupported interaction type' });
+  if (interaction.type !== 2 && interaction.type !== 3) return json(400, { error: 'unsupported interaction type' });
 
-  const quick = quickReply(interaction);
+  // 2: a slash command; 3: a button (the Wake up on a status message)
+  const quick = interaction.type === 3 ? quickButton(interaction) : quickReply(interaction);
   if (quick) return json(200, quick);
 
   await lambda.send(
@@ -53,12 +54,24 @@ export async function handler(event: UrlEvent | FollowUpEvent) {
       Payload: JSON.stringify({ followUp: interaction } satisfies FollowUpEvent),
     }),
   );
-  return json(200, { type: 5 });
+  // A button press changes the message itself, so no "thinking..." (6)
+  return json(200, { type: interaction.type === 3 ? 6 : 5 });
 }
 
 const FAILED = 'Something went wrong. Try again in a minute.';
 
 async function followUp(interaction: Interaction) {
+  if (interaction.type === 3) {
+    let refusal: string | null;
+    try {
+      refusal = await wakeButton(interaction);
+    } catch (err) {
+      console.error('Wake button failed', err);
+      refusal = FAILED;
+    }
+    if (refusal) await privateMessage(interaction, refusal);
+    return;
+  }
   let reply: Reply | null = null;
   try {
     reply = await handleCommand(interaction);
@@ -88,4 +101,16 @@ async function editReply(interaction: Interaction, content: string) {
     signal: AbortSignal.timeout(5000),
   });
   if (!response.ok) console.error('Editing the reply failed', response.status, await response.text());
+}
+
+// A message only the presser sees.
+async function privateMessage(interaction: Interaction, content: string) {
+  const url = `https://discord.com/api/v10/webhooks/${interaction.application_id}/${interaction.token}`;
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ content, flags: 64, allowed_mentions: { parse: [] } }),
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) console.error('Private message failed', response.status, await response.text());
 }

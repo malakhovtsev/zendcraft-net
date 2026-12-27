@@ -6,6 +6,7 @@ import {
   PutCommand,
   QueryCommand,
   TransactWriteCommand,
+  UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
 import { sessions as config } from '../config';
 import { Death, OnlinePlayer, PlayerStats, Session } from './types';
@@ -15,6 +16,7 @@ import { Death, OnlinePlayer, PlayerStats, Session } from './types';
 //   pk SERVER#java-1.5.2   sk SESSION#<start>#<player>         finished sessions
 //   pk SERVER#java-1.5.2   sk DEATH#<at>#<player>              deaths (since 2026-12)
 //   pk SERVER#java-creative sk STATS#<player>                  Minecraft's own stats (1.7+)
+//   pk SERVER#java-1.5.2   sk PANEL                            the Discord wake panel
 // A session's key is its start time and player, so writing it twice (a
 // replayed event, a re-run import) changes nothing.
 
@@ -121,4 +123,39 @@ export async function putSessions(server: string, list: Session[]) {
       pending = result.UnprocessedItems?.[config.table] as Record<string, unknown>[] | undefined;
     }
   }
+}
+
+// The Discord wake panel: its message, the state it shows, and who last woke
+// the server (a Discord user id).
+export interface PanelRecord {
+  messageId?: string;
+  state?: 'asleep' | 'waking' | 'up' | 'failed';
+  wokeBy?: string;
+  wokeAt?: string;
+}
+
+// Sets the given fields and returns the whole record.
+export async function updatePanel(server: string, change: PanelRecord): Promise<PanelRecord> {
+  const entries = Object.entries(change).filter(([, v]) => v !== undefined);
+  if (!entries.length) {
+    const r = await db.send(
+      new QueryCommand({
+        TableName: config.table,
+        KeyConditionExpression: 'pk = :pk AND sk = :sk',
+        ExpressionAttributeValues: { ':pk': pk(server), ':sk': 'PANEL' },
+      }),
+    );
+    return (r.Items?.[0] as PanelRecord) ?? {};
+  }
+  const r = await db.send(
+    new UpdateCommand({
+      TableName: config.table,
+      Key: { pk: pk(server), sk: 'PANEL' },
+      UpdateExpression: 'SET ' + entries.map(([k]) => `#${k} = :${k}`).join(', '),
+      ExpressionAttributeNames: Object.fromEntries(entries.map(([k]) => [`#${k}`, k])),
+      ExpressionAttributeValues: Object.fromEntries(entries.map(([k, v]) => [`:${k}`, v])),
+      ReturnValues: 'ALL_NEW',
+    }),
+  );
+  return (r.Attributes as PanelRecord) ?? {};
 }

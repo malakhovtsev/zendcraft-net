@@ -1,7 +1,8 @@
 import { PutParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { getServerStatus } from '../gameServer/status';
 import { findServer } from '../gameServer/hetzner';
-import { GameServerConfig, gameServer, gameServers } from '../config';
+import { findGameServer, GameServerConfig, gameServer, gameServers } from '../config';
+import { updatePanel, WAKE_BUTTON } from './panel';
 import {
   adminCommands,
   adminConfig,
@@ -27,7 +28,7 @@ export interface Interaction {
   type: number;
   application_id: string;
   token: string; // lets us edit the reply for 15 minutes, no bot token needed
-  data?: { name: string; options?: { name: string; type?: number; value?: string | boolean; options?: { name: string; value?: string | boolean }[] }[] };
+  data?: { name: string; custom_id?: string; options?: { name: string; type?: number; value?: string | boolean; options?: { name: string; value?: string | boolean }[] }[] };
   member?: { roles: string[]; user?: { id: string } };
   channel_id?: string;
   channel?: { parent_id?: string | null }; // the channel's category
@@ -95,15 +96,79 @@ async function status(interaction: Interaction): Promise<Reply> {
   return say(lines.join('\n'));
 }
 
+type WakeResult = 'started' | 'after-sleep' | 'already' | 'failed';
+
+// Starts the wake workflow (unless it's already up), and shows who woke it
+// on the server's status message. `beforeStart` runs just before.
+async function startWake(
+  target: GameServerConfig,
+  userId: string | undefined,
+  beforeStart?: () => Promise<void>,
+): Promise<WakeResult> {
+  // Not cached: a server that just started going to sleep must not look awake.
+  const machine = await findServer(gameServer.hetznerToken, target.hetznerName, 3000, 0);
+  if (machine && !machine.goingToSleep) return 'already';
+  await beforeStart?.();
+
+  // Same path as the button on GitHub: the workflow builds the server.
+  const url = `https://api.github.com/repos/${wakeConfig.repo}/actions/workflows/${wakeConfig.workflow}/dispatches`;
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${wakeConfig.githubToken}`,
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'zendcraft-discord',
+    },
+    body: JSON.stringify({ ref: 'main', inputs: { server: target.slug } }),
+    signal: AbortSignal.timeout(2000),
+  });
+  if (!response.ok) {
+    console.error('Wake workflow dispatch failed', response.status, await response.text());
+    return 'failed';
+  }
+  try {
+    await updatePanel(target, { state: 'waking', wokeBy: userId, wokeAt: new Date().toISOString() });
+  } catch (err) {
+    console.error('Status message not updated:', (err as Error).message);
+  }
+  return machine?.goingToSleep ? 'after-sleep' : 'started';
+}
+
 async function wakeUp(interaction: Interaction): Promise<Reply> {
   const target = serverFor(interaction);
   if (!target) return say(`Use \`/wake-up\` in a server's channels: ${categories()}.`, true);
-  // Not cached: a server that just started going to sleep must not look awake.
-  const machine = await findServer(gameServer.hetznerToken, target.hetznerName, 3000, 0);
-  if (machine && !machine.goingToSleep) {
-    return say(`${target.label} is already up.`, true);
-  }
+  const result = await startWake(target, interaction.member?.user?.id, () => leaveReplyToken(interaction, target));
+  if (result === 'already') return say(`${target.label} is already up.`, true);
+  if (result === 'failed') return say("Couldn't start the server. Try again in a minute.", true);
+  // After a sleep, the workflow waits for it to finish saving first.
+  return say(result === 'after-sleep' ? '☀️ **Waking up…** after it finishes saving.' : '☀️ **Waking up…**');
+}
 
+// The Wake up button on the status message. Only a refusal is a reply (and
+// only the presser sees it); otherwise the message itself changes.
+export async function wakeButton(interaction: Interaction): Promise<string | null> {
+  const target = findGameServer(interaction.data!.custom_id!.slice(WAKE_BUTTON.length))!;
+  const result = await startWake(target, interaction.member?.user?.id);
+  if (result === 'already') return `${target.label} is already up or waking.`;
+  if (result === 'failed') return "Couldn't start it. Try again in a minute.";
+  return null;
+}
+
+// Checks for the button that need no network; null: go on.
+export function quickButton(interaction: Interaction): Reply | null {
+  const id = interaction.data?.custom_id ?? '';
+  const server = id.startsWith(WAKE_BUTTON) ? findGameServer(id.slice(WAKE_BUTTON.length)) : undefined;
+  if (!server) return say('Unknown button.', true);
+  if (!server.wakeRoleId || !wakeConfig.githubToken) return say(`Waking ${server.label} up isn't set up yet.`, true);
+  if (!interaction.member?.roles.includes(server.wakeRoleId)) {
+    return say(`Only players with the ${server.label} role can wake it up.`, true);
+  }
+  return null;
+}
+
+// Leaves the reply's token for the wake workflow, which edits the reply once
+// Minecraft is up.
+async function leaveReplyToken(interaction: Interaction, target: GameServerConfig) {
   if (wakeConfig.replyParameter) {
     try {
       await ssm.send(
@@ -123,30 +188,6 @@ async function wakeUp(interaction: Interaction): Promise<Reply> {
       console.error("Couldn't leave the reply for the workflow; it won't be updated", err);
     }
   }
-
-  // Same path as the button on GitHub: the workflow builds the server.
-  const url = `https://api.github.com/repos/${wakeConfig.repo}/actions/workflows/${wakeConfig.workflow}/dispatches`;
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${wakeConfig.githubToken}`,
-      Accept: 'application/vnd.github+json',
-      'User-Agent': 'zendcraft-discord',
-    },
-    body: JSON.stringify({ ref: 'main', inputs: { server: target.slug } }),
-    signal: AbortSignal.timeout(2000),
-  });
-  if (!response.ok) {
-    console.error('Wake workflow dispatch failed', response.status, await response.text());
-    return say("Couldn't start the server. Try again in a minute.", true);
-  }
-  if (machine?.goingToSleep) {
-    // The workflow waits for it to finish saving, then builds it again.
-    return say(
-      '☀️ **Waking up…** after it finishes saving.',
-    );
-  }
-  return say('☀️ **Waking up…**');
 }
 
 // Checks that need no network, answered right away (privately). Returns null
