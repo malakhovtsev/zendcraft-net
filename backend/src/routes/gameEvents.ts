@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import express, { Router } from 'express';
 import { gameServers, sessions } from '../config';
 import { refreshLeaderboard } from '../discord/leaderboard';
+import { setLiveDot } from '../discord/liveDot';
 import { applyEvents } from '../sessions/events';
 import { GameEvent } from '../sessions/types';
 
@@ -36,6 +37,7 @@ function validEvent(e: unknown): e is GameEvent {
   if (typeof e !== 'object' || e === null) return false;
   const { type, player, at, reason, blocks, cause, stats } = e as Record<string, unknown>;
   if (typeof at !== 'string' || Number.isNaN(Date.parse(at))) return false;
+  if (type === 'up') return true;
   if (type === 'stop') {
     if (blocks === undefined) return true;
     if (typeof blocks !== 'object' || blocks === null || Array.isArray(blocks)) return false;
@@ -58,17 +60,28 @@ router.post('/game-events', express.json({ limit: '64kb' }), async (req, res) =>
   const { server, events } = req.body ?? {};
   if (!SERVERS.has(server)) return res.status(400).json({ error: 'unknown server' });
   if (!Array.isArray(events) || events.length > MAX_EVENTS || !events.every(validEvent)) {
-    return res.status(400).json({ error: `events must be up to ${MAX_EVENTS} join, leave, death, stats or stop events` });
+    return res.status(400).json({ error: `events must be up to ${MAX_EVENTS} join, leave, death, stats, up or stop events` });
   }
 
   await applyEvents(server, events);
   // A finished session or a death changes the leaderboard. Never fails the
   // events: the next change refreshes it anyway.
-  if (events.some((e: GameEvent) => e.type !== 'join')) {
+  const config = gameServers.find((s) => s.id === server)!;
+  if (events.some((e: GameEvent) => e.type !== 'join' && e.type !== 'up')) {
     try {
-      await refreshLeaderboard(gameServers.find((s) => s.id === server)!);
+      await refreshLeaderboard(config);
     } catch (err) {
       console.error('Leaderboard not refreshed:', (err as Error).message);
+    }
+  }
+  // The green dot on its Discord category: on when Minecraft is up (or
+  // someone joins, in case "up" was missed), off when it stops.
+  const last = [...events].reverse().find((e: GameEvent) => ['up', 'join', 'stop'].includes(e.type));
+  if (last) {
+    try {
+      await setLiveDot(config, last.type !== 'stop');
+    } catch (err) {
+      console.error('Live dot not updated:', (err as Error).message);
     }
   }
   res.json({ applied: events.length });

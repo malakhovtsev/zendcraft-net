@@ -947,6 +947,10 @@ def agent():
                 publish_info(server_info(int(os.environ.get("GAME_PORT", "21337"))))
                 info_done = True
                 log("Published server info")
+                try:  # the green dot on the Discord category
+                    send_events([{"type": "up", "at": now_iso()}])
+                except Exception as e:  # noqa: BLE001 - a join turns it on too
+                    log(f"Reporting up failed: {e}")
             except Exception as e:  # noqa: BLE001 - Minecraft still starting; tried again
                 log(f"Server info not published yet: {e}" + ("; giving up" if info_done else ""))
         if online and time.time() >= next_travel:

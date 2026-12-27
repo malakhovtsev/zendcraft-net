@@ -33,7 +33,7 @@ export async function applyEvents(server: string, events: GameEvent[]) {
       await store.putStats(server, event.player, event.at, event.stats);
     } else if (event.type === 'death') {
       await store.recordDeath(server, { player: event.player, at: event.at, cause: event.cause });
-    } else {
+    } else if (event.type === 'stop') {
       for (const open of online.filter((o) => o.since < event.at)) {
         const blocks = event.blocks?.[open.player];
         await store.closeSession(server, session(open.player, open.since, event.at, 'server stopped', blocks));
