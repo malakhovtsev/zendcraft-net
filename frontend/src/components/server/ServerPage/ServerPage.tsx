@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Flag from '@/components/server/Flag/Flag';
 import Hint from '@/components/ui/Hint/Hint';
 import WorldMap from '@/components/map/WorldMap/WorldMap';
@@ -108,6 +108,9 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
         : liveStatus;
   const RegionFlag = Flag[server.region.flag];
   const { details, mods } = useDetails(server);
+  // A map that can't be loaded (none drawn yet, e.g. a new world) isn't shown
+  const [mapMissing, setMapMissing] = useState(false);
+  const hideMap = useCallback(() => setMapMissing(true), []);
 
   return (
     <main className={styles.main}>
@@ -164,20 +167,20 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
         </p>
       )}
 
-      {server.map && (
+      {server.map && !mapMissing && (
         <>
           <br />
-          <h3>
-            <Hint text="Everywhere explored so far, redrawn after every session. While the server is online, heads show where players are.">
-              <b>World Map</b>
-            </Hint>
-          </h3>
-          <br />
           <WorldMap
+            title={
+              <Hint text="Everywhere explored so far, redrawn after every session. While the server is online, heads show where players are.">
+                <b>World Map</b>
+              </Hint>
+            }
             tilesUrl={server.map.tiles}
             liveUrl={server.map.live}
             live={!loading && status?.state === 'online'}
             startRadius={server.map.startRadius}
+            onUnavailable={hideMap}
           />
         </>
       )}

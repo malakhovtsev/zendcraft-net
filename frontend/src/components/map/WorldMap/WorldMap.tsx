@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { ReactNode, useEffect, useRef, useState } from 'react'
 import 'leaflet/dist/leaflet.css'
 import styles from './WorldMap.module.css'
 
@@ -26,6 +26,11 @@ interface WorldMapProps {
   // Open on this many blocks around spawn instead of all the explored land
   // (for a world explored far beyond where people build).
   startRadius?: number
+  // A label inside the map, beside the zoom buttons (the section's title)
+  title?: ReactNode
+  // Called if the map can't be loaded (none drawn yet), instead of showing
+  // an error; the page then leaves the whole section out.
+  onUnavailable?: () => void
 }
 
 const SCALE_STEPS = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000]
@@ -34,7 +39,7 @@ const STALE_MS = 2 * 60_000 // older than this, the game server stopped updating
 
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
 
-const WorldMap = ({ tilesUrl, liveUrl, live = false, startRadius }: WorldMapProps) => {
+const WorldMap = ({ tilesUrl, liveUrl, live = false, startRadius, title, onUnavailable }: WorldMapProps) => {
   const container = useRef<HTMLDivElement>(null)
   const heads = useRef<import('leaflet').LayerGroup | null>(null)
   const project = useRef<((x: number, z: number) => import('leaflet').LatLng) | null>(null)
@@ -49,8 +54,11 @@ const WorldMap = ({ tilesUrl, liveUrl, live = false, startRadius }: WorldMapProp
     fetch(`${tilesUrl}/map.json`, { cache: 'no-cache' })
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
       .then(setMeta)
-      .catch(() => setError(true))
-  }, [tilesUrl])
+      .catch(() => {
+        setError(true)
+        onUnavailable?.()
+      })
+  }, [tilesUrl, onUnavailable])
 
   useEffect(() => {
     if (!meta || !container.current) return
@@ -183,6 +191,7 @@ const WorldMap = ({ tilesUrl, liveUrl, live = false, startRadius }: WorldMapProp
 
   return (
     <div className={styles.frame}>
+      {title && <div className={styles.title}>{title}</div>}
       <div ref={container} className={styles.map} />
       <div className={styles.footer}>
         {cursor ? <span>{`X ${cursor[0]}  Z ${cursor[1]}`}</span> : <span className={styles.hoverHint}>Hover for coordinates</span>}

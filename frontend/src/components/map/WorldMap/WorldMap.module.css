@@ -6,6 +6,26 @@
   box-shadow: 2px 2px 0 #000;
   /* Keeps Leaflet's z-indexed panes inside the map, under the page's hint boxes. */
   isolation: isolate;
+  position: relative;
+}
+
+/* The section's title, inside the map beside the zoom buttons and in their
+   style: the same grey, black border and height. Above Leaflet's panes and
+   controls, so its hint box shows over the map. */
+.title {
+  position: absolute;
+  top: 10px;
+  left: 52px;
+  z-index: 1001;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  background: #6f6f6f;
+  border: 2px solid #000;
+  border-radius: 4px;
+  font-size: 16px;
+  white-space: nowrap;
 }
 
 .map {
