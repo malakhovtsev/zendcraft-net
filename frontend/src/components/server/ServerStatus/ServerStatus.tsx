@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import Hint from '@/components/ui/Hint/Hint'
 import styles from './ServerStatus.module.css'
 import { signal, usePing } from './usePing'
@@ -34,7 +34,7 @@ interface ServerStatusProps {
 
 const ServerStatus = ({ loading, status, showPlayers = true, pingUrl, pingPlace, testPing }: ServerStatusProps) => {
   const ping = usePing(pingUrl, !loading && status?.state === 'online', testPing)
-  const sig = ping === null ? null : signal(ping)
+  const sig = typeof ping === 'number' ? signal(ping) : null
 
   if (loading) {
     return (
@@ -122,7 +122,8 @@ const ServerStatus = ({ loading, status, showPlayers = true, pingUrl, pingPlace,
               {playerCount}/{status?.maxPlayers ?? 20}
             </span>
             {/* Signal bars like the in-game server list, from a real ping. */}
-            {ping !== null && sig && (
+            {ping === 'measuring' && <PingSweep />}
+            {sig && (
               <Hint text={`~${ping} ms from you to the server${pingPlace ? ` in ${pingPlace}` : ''}`} underline={false}>
                 <span className={`${styles.bars} ${styles[sig.level]}`} role="img" aria-label={`Ping about ${ping} ms`}>
                   {[1, 2, 3, 4, 5].map((n) => (
@@ -135,6 +136,24 @@ const ServerStatus = ({ loading, status, showPlayers = true, pingUrl, pingPlace,
         </>
       )}
     </p>
+  )
+}
+
+// While the ping is measured: one blue bar sweeping back and forth.
+const SWEEP = [0, 1, 2, 3, 4, 3, 2, 1]
+
+function PingSweep() {
+  const [step, setStep] = useState(0)
+  useEffect(() => {
+    const timer = setInterval(() => setStep((s) => (s + 1) % SWEEP.length), 150)
+    return () => clearInterval(timer)
+  }, [])
+  return (
+    <span className={styles.bars} role="img" aria-label="Measuring ping">
+      {[0, 1, 2, 3, 4].map((n) => (
+        <span key={n} className={`${styles.bar} ${n === SWEEP[step] ? styles.barScan : ''}`} />
+      ))}
+    </span>
   )
 }
 

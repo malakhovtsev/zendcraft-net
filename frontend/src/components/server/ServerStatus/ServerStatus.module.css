@@ -64,6 +64,11 @@
   background: var(--status-bad);
 }
 
+/* The bar sweeping back and forth while the ping is measured */
+.bar.barScan {
+  background: #4aa8ff;
+}
+
 .bar:nth-child(1) { height: 4px; }
 .bar:nth-child(2) { height: 7px; }
 .bar:nth-child(3) { height: 10px; }
