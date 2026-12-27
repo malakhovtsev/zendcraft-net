@@ -1,4 +1,4 @@
-import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { CopyObjectCommand, GetObjectCommand, HeadObjectCommand, ListObjectVersionsCommand, S3Client } from '@aws-sdk/client-s3';
 import { SendMessageCommand, SQSClient } from '@aws-sdk/client-sqs';
 import { GameServerConfig, findGameServer, gameServer, gameServers } from '../config';
 import { findServer } from '../gameServer/hetzner';
@@ -94,6 +94,17 @@ export function adminCommands(servers: { slug: string; label: string }[]) {
       options: [{ ...server, required: true }],
     },
     {
+      name: 'rollback',
+      description: "Admins: list a server's backups, or bring an earlier one back while it sleeps",
+      type: 1,
+      default_member_permissions: ADMINISTRATOR,
+      options: [
+        { ...server, required: true },
+        { name: 'version', description: 'Which backup (a number from the list); leave out to see the list', type: 4, min_value: 2 },
+        { name: 'confirm', description: "Type the server's name to confirm", type: 3 },
+      ],
+    },
+    {
       name: 'op',
       description: 'Admins: make a player an operator (weather, time, gamemode, teleport...)',
       type: 1,
@@ -127,9 +138,9 @@ export function adminCommands(servers: { slug: string; label: string }[]) {
   ];
 }
 
-const ADMIN_NAMES = ['list', 'check', 'players', 'whitelist', 'kick', 'ban', 'unban', 'op', 'deop', 'sleep', 'restart'];
+const ADMIN_NAMES = ['list', 'check', 'players', 'rollback', 'whitelist', 'kick', 'ban', 'unban', 'op', 'deop', 'sleep', 'restart'];
 // Commands that act on one server, so need one picked when there are several
-const ON_A_SERVER = ['players', 'whitelist', 'kick', 'ban', 'unban', 'op', 'deop', 'sleep', 'restart'];
+const ON_A_SERVER = ['players', 'rollback', 'whitelist', 'kick', 'ban', 'unban', 'op', 'deop', 'sleep', 'restart'];
 export const isAdminCommand = (name?: string) => ADMIN_NAMES.includes(name ?? '');
 
 // The names Minecraft allows; anything else can't be a player.
@@ -213,6 +224,65 @@ async function listOne(server: GameServerConfig) {
   const online = (await store.listOnline(server.id)).sort((a, b) => a.since.localeCompare(b.since));
   if (!online.length) return `**${server.label}**: nobody on.`;
   return `**${server.label}**: ${online.map((p) => `${p.player} (since ${time(p.since)})`).join(', ')}`;
+}
+
+// --- /rollback: bring an earlier backup back ---
+
+// Every backup is a version of <id>/world.tar.gz (the bucket keeps the 10
+// newest earlier ones, and older ones for 90 days). Rolling back copies the
+// chosen version over the current one, so the replaced backup stays in the
+// history too and a rollback can itself be undone.
+
+const megabytes = (bytes: number) => `${(bytes / 1_000_000).toFixed(1)} MB`;
+const at = (when: Date) => `<t:${Math.floor(when.getTime() / 1000)}:f> (<t:${Math.floor(when.getTime() / 1000)}:R>)`;
+
+async function backups(server: GameServerConfig) {
+  const key = `${server.id}/world.tar.gz`;
+  const page = await s3.send(new ListObjectVersionsCommand({ Bucket: adminConfig.backupBucket, Prefix: key }));
+  return (page.Versions ?? [])
+    .filter((v) => v.Key === key && v.VersionId && v.LastModified)
+    .sort((a, b) => b.LastModified!.getTime() - a.LastModified!.getTime())
+    .map((v) => ({ id: v.VersionId!, when: v.LastModified!, size: v.Size ?? 0 }));
+}
+
+export async function rollback(interaction: AdminInteraction): Promise<string> {
+  const server = pickedServer(interaction)!;
+  const list = await backups(server);
+  if (!list.length) return `**${server.label}** has no backups yet.`;
+  const pick = Number(option(interaction, 'version') || 0);
+
+  if (!pick) {
+    const lines = list.slice(0, 15).map((b, i) => `\`${i + 1}\` ${at(b.when)} · ${megabytes(b.size)}${i === 0 ? ' · **current**' : ''}`);
+    return [
+      `**${server.label}**'s backups, newest first:`,
+      ...lines,
+      `-# To bring one back: \`/rollback server:${server.slug} version:<number> confirm:${server.label}\`, while it sleeps.`,
+    ].join('\n');
+  }
+
+  const chosen = list[pick - 1];
+  if (!chosen) return `There's no backup ${pick}; **${server.label}** has ${list.length}. Leave out \`version\` to see them.`;
+  if ((option(interaction, 'confirm') || '').toLowerCase() !== server.label.toLowerCase()) {
+    return `To roll **${server.label}** back to the backup from ${at(chosen.when)}, run it again with \`confirm:${server.label}\`.`;
+  }
+  // Only while it sleeps: an awake server would overwrite it at its next backup.
+  const machine = await findServer(gameServer.hetznerToken, server.hetznerName, 3000, 0);
+  if (machine) {
+    return `**${server.label}** ${machine.goingToSleep ? 'is still going to sleep' : 'is awake'}. Roll back once it sleeps (\`/sleep\` first).`;
+  }
+  const key = `${server.id}/world.tar.gz`;
+  // Restores check the backup's checksum, so it must come along.
+  const head = await s3.send(new HeadObjectCommand({ Bucket: adminConfig.backupBucket, Key: key, VersionId: chosen.id }));
+  if (!head.Metadata?.sha256) return 'That backup has no checksum, so a wake would refuse it. Pick another.';
+  await s3.send(
+    new CopyObjectCommand({
+      Bucket: adminConfig.backupBucket,
+      Key: key,
+      CopySource: `${adminConfig.backupBucket}/${key}?versionId=${encodeURIComponent(chosen.id)}`,
+      MetadataDirective: 'COPY',
+    }),
+  );
+  return `⏪ **${server.label}** is rolled back to the backup from ${at(chosen.when)}. The one it replaced is kept too (\`/rollback server:${server.slug}\` lists it). \`/wake-up\` when you're ready.`;
 }
 
 // --- /players: everyone a server knows, in one table ---

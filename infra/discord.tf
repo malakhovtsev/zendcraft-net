@@ -112,6 +112,18 @@ data "aws_iam_policy_document" "discord_table" {
     actions   = ["s3:GetObject"]
     resources = ["${aws_s3_bucket.world_backups.arn}/*/players.json"]
   }
+
+  # /rollback: list a world's backups and copy an earlier one over the
+  # current one (never delete: the replaced backup stays in the history).
+  statement {
+    actions   = ["s3:ListBucketVersions"]
+    resources = [aws_s3_bucket.world_backups.arn]
+  }
+
+  statement {
+    actions   = ["s3:GetObjectVersion", "s3:PutObject"]
+    resources = ["${aws_s3_bucket.world_backups.arn}/*/world.tar.gz"]
+  }
 }
 
 resource "aws_iam_role_policy" "discord_table" {
@@ -136,7 +148,8 @@ resource "aws_lambda_function" "discord" {
   memory_size      = 256
   # The first answer is instant; the background follow-up asks Hetzner, pings
   # the server and starts the workflow.
-  timeout = 15
+  # A /rollback copies a world of a few hundred MB inside S3.
+  timeout = 60
 
   environment {
     variables = {

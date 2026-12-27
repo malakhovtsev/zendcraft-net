@@ -29,6 +29,18 @@ vi.mock('@aws-sdk/client-s3', () => ({
   GetObjectCommand: class {
     constructor(public input: { Bucket: string; Key: string }) {}
   },
+  ListObjectVersionsCommand: class {
+    kind = 'list';
+    constructor(public input: unknown) {}
+  },
+  HeadObjectCommand: class {
+    kind = 'head';
+    constructor(public input: unknown) {}
+  },
+  CopyObjectCommand: class {
+    kind = 'copy';
+    constructor(public input: unknown) {}
+  },
 }));
 
 vi.mock('../src/sessions/store', () => ({
@@ -565,5 +577,66 @@ describe('/ban, /unban and /players', () => {
   it('/players needs a server', async () => {
     const { first } = await run(sub('players', null, {}));
     expect(first.data.content).toContain('Pick a server');
+  });
+});
+
+describe('/rollback', () => {
+  const versions = [
+    { Key: 'java-1.5.2/world.tar.gz', VersionId: 'v-old', LastModified: new Date('2026-12-20T10:00:00Z'), Size: 95_000_000 },
+    { Key: 'java-1.5.2/world.tar.gz', VersionId: 'v-new', LastModified: new Date('2026-12-27T10:00:00Z'), Size: 96_100_000 },
+    { Key: 'java-1.5.2/world.tar.gz.bak', VersionId: 'other', LastModified: new Date('2026-12-28T10:00:00Z'), Size: 1 },
+  ];
+  const s3 = (sha256: string | undefined = 'abc') =>
+    mocks.s3Send.mockReset().mockImplementation(async (cmd: { kind?: string }) =>
+      cmd.kind === 'list' ? { Versions: versions } : cmd.kind === 'head' ? { Metadata: sha256 ? { sha256 } : {} } : {},
+    );
+  const copies = () => mocks.s3Send.mock.calls.map(([c]) => c).filter((c) => c.kind === 'copy');
+
+  it('lists the backups newest first, the current one marked', async () => {
+    s3();
+    const { edit } = await run(sub('rollback', null, { server: 'classic' }));
+    const lines = edit!.content.split('\n');
+    expect(lines[1]).toContain(`\`1\` <t:${Date.parse('2026-12-27T10:00:00Z') / 1000}:f>`);
+    expect(lines[1]).toContain('96.1 MB · **current**');
+    expect(lines[2]).toContain('`2`');
+    expect(edit!.content).not.toContain('other');
+    expect(copies()).toEqual([]);
+  });
+
+  it('asks for the confirmation first', async () => {
+    s3();
+    const { edit } = await run(sub('rollback', null, { server: 'classic', version: '2', confirm: 'nope' }));
+    expect(edit!.content).toContain('run it again with `confirm:Classic`');
+    expect(copies()).toEqual([]);
+  });
+
+  it('refuses while the server is awake', async () => {
+    s3();
+    mocks.findServer.mockResolvedValue({ status: 'running', created: new Date(), goingToSleep: false });
+    const { edit } = await run(sub('rollback', null, { server: 'classic', version: '2', confirm: 'classic' }));
+    expect(edit!.content).toContain('is awake');
+    expect(copies()).toEqual([]);
+  });
+
+  it('copies the chosen version over the current one, checksum and all', async () => {
+    s3();
+    mocks.findServer.mockResolvedValue(null);
+    const { edit } = await run(sub('rollback', null, { server: 'classic', version: '2', confirm: 'Classic' }));
+    expect(copies()).toHaveLength(1);
+    expect(copies()[0].input).toEqual({
+      Bucket: 'backups',
+      Key: 'java-1.5.2/world.tar.gz',
+      CopySource: 'backups/java-1.5.2/world.tar.gz?versionId=v-old',
+      MetadataDirective: 'COPY',
+    });
+    expect(edit!.content).toContain('⏪ **Classic** is rolled back');
+  });
+
+  it("won't restore a backup without a checksum", async () => {
+    s3('');
+    mocks.findServer.mockResolvedValue(null);
+    const { edit } = await run(sub('rollback', null, { server: 'classic', version: '2', confirm: 'Classic' }));
+    expect(edit!.content).toContain('no checksum');
+    expect(copies()).toEqual([]);
   });
 });

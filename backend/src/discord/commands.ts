@@ -12,6 +12,7 @@ import {
   option,
   pickedServer,
   players,
+  rollback,
   runOnServer,
 } from './admin';
 
@@ -192,6 +193,8 @@ export async function handleCommand(interaction: Interaction): Promise<Reply> {
       return say(await check(option(interaction, 'nickname')));
     case 'players':
       return say(await players(pickedServer(interaction)!));
+    case 'rollback':
+      return say(await rollback(interaction));
     case 'whitelist':
     case 'kick':
     case 'ban':
