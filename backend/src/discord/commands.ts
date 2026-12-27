@@ -181,6 +181,8 @@ export async function handleCommand(interaction: Interaction): Promise<Reply> {
       return say(await check(option(interaction, 'nickname')));
     case 'whitelist':
     case 'kick':
+    case 'op':
+    case 'deop':
     case 'sleep':
     case 'restart': {
       const { content, after } = await runOnServer(interaction);

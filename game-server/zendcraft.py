@@ -554,6 +554,36 @@ def restart():
     return f"⚠️ **{LABEL}** restarted but Minecraft hasn't answered within 5 minutes."
 
 
+def accounts_checked():
+    """online-mode: whether Minecraft checks players' accounts. 1.5.2 doesn't,
+    so there a name alone gets in, and as an op, takes full control."""
+    try:
+        return read_properties().get("online-mode", "true") == "true"
+    except Exception:  # noqa: BLE001 - no properties: Minecraft's default
+        return True
+
+
+def set_op(player, on):
+    lower = player.lower()
+    is_op = lambda: lower in (n.lower() for n in read_names("ops.txt", "ops.json"))  # noqa: E731
+    if is_op() == on:
+        state = "was already" if on else "wasn't"
+        return f"**{player}** {state} an operator on {LABEL}."
+    console(("op " if on else "deop ") + player)
+    if not wait_for(lambda: is_op() == on):
+        state = "isn't an operator yet" if on else "is still an operator"
+        return f"⚠️ Sent to {LABEL}, but {player} {state}."
+    if not on:
+        return f"✅ **{player}** is no longer an operator on {LABEL}."
+    warning = ""
+    if not accounts_checked():
+        warning = (
+            f" ⚠️ {LABEL} doesn't check accounts, so anyone who joins as {player} gets full control:"
+            " keep it to people you trust, and `/deop` when done."
+        )
+    return f"✅ **{player}** is an operator on {LABEL}.{warning}"
+
+
 def run_command(message):
     command, player = message.get("command"), str(message.get("player", ""))
     if command == "sleep":
@@ -564,6 +594,8 @@ def run_command(message):
         return "⚠️ That isn't a Minecraft nickname."
     lower = player.lower()
     listed = lambda: lower in (n.lower() for n in whitelist())  # noqa: E731
+    if command in ("op", "deop"):
+        return set_op(player, command == "op")
     if command == "whitelist-add":
         if listed():
             return f"**{player}** was already on {LABEL}'s whitelist."
@@ -633,7 +665,7 @@ def command_listener():
                 except Exception as e:  # noqa: BLE001 - reported to the admin
                     result = f"⚠️ That failed on {LABEL}: {e}"
                 log(f"Admin command {message.get('command')}: {result}")
-                if str(message.get("command", "")).startswith("whitelist"):
+                if str(message.get("command", "")).startswith(("whitelist", "op", "deop")):
                     publish_players()
                 edit_reply(message.get("reply"), result)
         except Exception as e:  # noqa: BLE001 - Minecraft starting, network; tried again

@@ -467,3 +467,30 @@ describe('/sleep and /restart', () => {
     expect(queued().reply).toBeNull();
   });
 });
+
+describe('/op and /deop', () => {
+  it('hand an awake server /op, with the reply for it to edit', async () => {
+    mocks.findServer.mockResolvedValue({ status: 'running', created: new Date(), goingToSleep: false });
+    const { edit } = await run(sub('op', null, { nickname: 'Alex', server: 'creative' }));
+    expect(edit!.content).toContain('Sending to **Creative**');
+    expect(queued()).toMatchObject({ command: 'op', player: 'Alex', reply: { token: 'interaction-token' } });
+  });
+
+  it('queue /deop for a sleeping server', async () => {
+    mocks.findServer.mockResolvedValue(null);
+    const { edit } = await run(sub('deop', null, { nickname: 'Alex', server: 'classic' }));
+    expect(edit!.content).toContain('**Alex** stops being an operator when it next wakes');
+    expect(queued()).toMatchObject({ command: 'deop', player: 'Alex', reply: null });
+  });
+
+  it('refuse what cannot be a nickname', async () => {
+    const { first } = await run(sub('op', null, { nickname: 'Alex op Steve', server: 'creative' }));
+    expect(first.data.flags).toBe(64);
+    expect(mocks.lambdaSend).not.toHaveBeenCalled();
+  });
+
+  it('need a server picked', async () => {
+    const { first } = await run(sub('op', null, { nickname: 'Alex' }));
+    expect(first.data.content).toContain('Pick a server');
+  });
+});
