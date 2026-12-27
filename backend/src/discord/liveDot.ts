@@ -7,7 +7,7 @@ import { botConfigured, discord } from './botApi';
 // Needs Manage Channels on the category (and only there).
 
 const DOT = ' 🟢 Live';
-const OLD = [DOT, ' 🟢 Online', ' 🟢']; // Online didn't fit the sidebar // earlier marks, removed too
+const OLD = [DOT, ' 🟢 Online', ' 🟢']; // earlier marks (Online was cut off in the sidebar)
 
 export async function setLiveDot(server: GameServerConfig, live: boolean) {
   if (!server.discordCategoryId || !botConfigured()) return;
