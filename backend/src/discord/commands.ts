@@ -15,7 +15,7 @@ export interface Interaction {
   type: number;
   application_id: string;
   token: string; // lets us edit the reply for 15 minutes, no bot token needed
-  data?: { name: string; options?: { name: string; type?: number; value?: string; options?: { name: string; value?: string }[] }[] };
+  data?: { name: string; options?: { name: string; type?: number; value?: string | boolean; options?: { name: string; value?: string | boolean }[] }[] };
   member?: { roles: string[]; user?: { id: string } };
   channel_id?: string;
   channel?: { parent_id?: string | null }; // the channel's category
@@ -180,7 +180,9 @@ export async function handleCommand(interaction: Interaction): Promise<Reply> {
     case 'check':
       return say(await check(option(interaction, 'nickname')));
     case 'whitelist':
-    case 'kick': {
+    case 'kick':
+    case 'sleep':
+    case 'restart': {
       const { content, after } = await runOnServer(interaction);
       return { ...say(content), after };
     }
