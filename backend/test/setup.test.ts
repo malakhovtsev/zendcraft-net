@@ -84,4 +84,27 @@ describe('/modern setup', () => {
     const b = await resolveSetup(server, null, '26.4.1', { version: '26.5' });
     expect('setup' in a && 'setup' in b && a.setup.id === b.setup.id).toBe(true);
   });
+
+  it('moves to the US on 8 GB without touching the software', async () => {
+    const first = await resolveSetup(server, null, '26.4.1', { version: '26.5', loader: 'fabric', mods: ['worldedit'] });
+    if ('problem' in first) throw new Error(first.problem);
+    const calls = vi.mocked(fetch).mock.calls.length;
+    const moved = await resolveSetup(server, first.setup, '26.5', { region: 'us', memoryGb: 8 });
+    if ('problem' in moved) throw new Error(moved.problem);
+    expect(vi.mocked(fetch).mock.calls.length).toBe(calls); // nothing looked up again
+    expect(moved.setup.id).toBe(first.setup.id); // so the server re-downloads nothing
+    expect(moved.setup.mods).toEqual(first.setup.mods);
+    expect(moved.setup.machine).toEqual({ region: 'us', memoryGb: 8, location: 'ash', type: 'cpx31', memory: { min: '2G', max: '6G' } });
+    expect(describeSetup(server, moved.setup)).toContain('· US East 8 GB\n');
+    expect(describeSetup(server, moved.setup)).toContain('-# $0.1178 an hour while up');
+  });
+
+  it('keeps the place when only the memory changes, and the machine when only the software does', async () => {
+    const eu4 = await resolveSetup(server, null, '26.4.1', { memoryGb: 4 });
+    if ('problem' in eu4) throw new Error(eu4.problem);
+    expect(eu4.setup.machine).toMatchObject({ region: 'eu', type: 'cx23', memory: { min: '1G', max: '3G' } });
+    const upgraded = await resolveSetup(server, eu4.setup, '26.4.1', { version: '26.5' });
+    if ('problem' in upgraded) throw new Error(upgraded.problem);
+    expect(upgraded.setup.machine).toEqual(eu4.setup.machine);
+  });
 });

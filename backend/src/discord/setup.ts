@@ -35,13 +35,40 @@ export interface Mod {
   clientToo?: boolean; // players need it too
 }
 
+// Where and on what it runs: a Hetzner type per place and size. Germany's
+// shared-CPU types aren't sold in the US, whose are pricier.
+export const MACHINES = {
+  eu: { place: 'Germany', location: 'fsn1', types: { 4: 'cx23', 8: 'cx33' }, perHour: { 4: 0.0104, 8: 0.016 } },
+  us: { place: 'US East', location: 'ash', types: { 4: 'cpx21', 8: 'cpx31' }, perHour: { 4: 0.0601, 8: 0.1178 } },
+} as const;
+export type Region = keyof typeof MACHINES;
+export type MemoryGb = 4 | 8;
+// Minecraft's share, leaving the rest to the system
+const HEAP = { 4: { min: '1G', max: '3G' }, 8: { min: '2G', max: '6G' } } as const;
+// servers.json's (Modern: Germany, 8 GB), for a setup that names none
+const DEFAULT_MACHINE = { region: 'eu', memoryGb: 8 } as const;
+
+export interface Machine {
+  region: Region;
+  memoryGb: MemoryGb;
+  location: string; // Hetzner's
+  type: string;
+  memory: { min: string; max: string }; // Java's heap
+}
+
+export function machine(region: Region, memoryGb: MemoryGb): Machine {
+  const m = MACHINES[region];
+  return { region, memoryGb, location: m.location, type: m.types[memoryGb], memory: HEAP[memoryGb] };
+}
+
 export interface Setup {
-  id: string; // changes whenever anything in it does; the agent compares it
+  id: string; // changes whenever the software does; the agent compares it
   minecraft: string;
   java: number;
   server: { url: string; sha1: string };
   fabric?: { loader: string; url: string; sha256: string };
   mods: Mod[];
+  machine?: Machine; // read by the wake workflow; servers.json's when absent
   setAt: string;
   setBy?: string; // Discord user id
 }
@@ -136,6 +163,8 @@ export interface SetupRequest {
   version?: string; // empty: keep (or the running version)
   loader?: 'vanilla' | 'fabric';
   mods?: string[]; // slugs; [] clears; undefined keeps
+  region?: Region;
+  memoryGb?: MemoryGb;
   by?: string;
 }
 
@@ -146,6 +175,19 @@ export async function resolveSetup(
   running: string | undefined,
   req: SetupRequest,
 ): Promise<{ setup: Setup } | { problem: string }> {
+  const moved = req.region || req.memoryGb;
+  const where = moved
+    ? machine(
+        req.region ?? current?.machine?.region ?? DEFAULT_MACHINE.region,
+        req.memoryGb ?? current?.machine?.memoryGb ?? DEFAULT_MACHINE.memoryGb,
+      )
+    : current?.machine;
+  const stamp = { setAt: new Date().toISOString(), ...(req.by && { setBy: req.by }) };
+  // Only moving: the software stays exactly as it is (nothing re-downloaded).
+  if (current && !req.version && !req.loader && !req.mods) {
+    return { setup: { ...current, ...(where && { machine: where }), ...stamp } };
+  }
+
   const all = await releases();
   const now = current?.minecraft ?? running;
   const minecraft = req.version || now;
@@ -192,7 +234,7 @@ export async function resolveSetup(
     mods: [...mods.values()].sort((a, b) => a.slug.localeCompare(b.slug)),
   };
   const id = createHash('sha256').update(JSON.stringify(body)).digest('hex').slice(0, 16);
-  return { setup: { id, ...body, setAt: new Date().toISOString(), ...(req.by && { setBy: req.by }) } };
+  return { setup: { id, ...body, ...(where && { machine: where }), ...stamp } };
 }
 
 export async function saveSetup(server: GameServerConfig, setup: Setup) {
@@ -211,10 +253,12 @@ export function describe(server: GameServerConfig, s: Setup | null, running?: st
   if (!s) return `**${server.label}** runs ${running ?? 'its first setup'}, vanilla, no mods.`;
   const parts = [`Java ${s.minecraft}`, s.fabric ? `Fabric ${s.fabric.loader}` : 'vanilla'];
   if (s.mods.length) parts.push(`${s.mods.length} mod${s.mods.length === 1 ? '' : 's'}`);
+  if (s.machine) parts.push(`${MACHINES[s.machine.region].place} ${s.machine.memoryGb} GB`);
   const lines = [`**${server.label}**: ${parts.join(' · ')}`];
   if (s.mods.length) lines.push(s.mods.map((m) => `${m.title} ${m.version}`).join(', '));
   const clientToo = s.mods.filter((m) => m.clientToo).map((m) => m.title);
   if (clientToo.length) lines.push(`-# Players need these too: ${clientToo.join(', ')}`);
+  if (s.machine) lines.push(`-# $${MACHINES[s.machine.region].perHour[s.machine.memoryGb]} an hour while up`);
   if (running && running !== s.minecraft) lines.push(`-# Running ${running} until the next wake`);
   return lines.join('\n');
 }
