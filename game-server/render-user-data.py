@@ -11,6 +11,7 @@ the server is readable by root alone.
 """
 
 import base64
+import gzip
 import json
 import os
 import sys
@@ -65,12 +66,16 @@ WantedBy=multi-user.target
 """
 
 
+# Hetzner takes at most 32 KiB of user data, so files go in gzipped.
+USER_DATA_LIMIT = 32 * 1024
+
+
 def file(path, content, mode="0644"):
     return {
         "path": path,
         "permissions": mode,
-        "encoding": "b64",
-        "content": base64.b64encode(content.encode()).decode(),
+        "encoding": "gz+b64",
+        "content": base64.b64encode(gzip.compress(content.encode(), mtime=0)).decode(),
     }
 
 
@@ -148,8 +153,10 @@ def main():
         ],
     }
     # JSON is valid YAML, and needs no YAML library.
-    print("#cloud-config")
-    print(json.dumps(config, indent=2))
+    user_data = "#cloud-config\n" + json.dumps(config, separators=(",", ":")) + "\n"
+    if len(user_data.encode()) > USER_DATA_LIMIT:
+        sys.exit(f"user data is {len(user_data.encode())} bytes; Hetzner takes at most {USER_DATA_LIMIT}")
+    sys.stdout.write(user_data)
 
 
 if __name__ == "__main__":
