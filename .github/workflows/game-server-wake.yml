@@ -116,11 +116,25 @@ jobs:
           echo "::add-mask::$GAME_EVENTS_TOKEN"
           export GAME_EVENTS_TOKEN
 
-          # A server set up from Discord (/modern setup) may need another Java
+          # A server set up from Discord (/modern setup) may need another Java,
+          # or run elsewhere on another machine.
           id=$(jq -r --arg s "$SERVER" '.[$s].id' game-server/servers.json)
-          if java=$(aws s3 cp "s3://$BACKUP_BUCKET/$id/setup.json" - 2> /dev/null | jq -er '.java'); then
-            export JAVA_PACKAGE="openjdk-$java-jre-headless"
-            echo "Java $java, for its setup"
+          if setup=$(aws s3 cp "s3://$BACKUP_BUCKET/$id/setup.json" - 2> /dev/null); then
+            if java=$(jq -er '.java' <<< "$setup"); then
+              export JAVA_PACKAGE="openjdk-$java-jre-headless"
+              echo "Java $java, for its setup"
+            fi
+            if machine=$(jq -er '.machine // empty | "\(.location) \(.type) \(.memory.min) \(.memory.max)"' <<< "$setup"); then
+              read -r location type min max <<< "$machine"
+              # Only the machines /modern setup offers
+              case "$location:$type" in
+                fsn1:cx23 | fsn1:cx33 | ash:cpx21 | ash:cpx31) ;;
+                *) echo "Not an offered machine: $location $type" >&2; exit 1 ;;
+              esac
+              SERVER_LOCATION=$location SERVER_TYPE=$type
+              export MEMORY_MIN=$min MEMORY_MAX=$max
+              echo "$type in $location, for its setup"
+            fi
           fi
 
           # The server downloads the agent at this exact commit and checks it.

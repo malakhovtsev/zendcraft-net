@@ -46,7 +46,7 @@ export function adminCommands(servers: { slug: string; label: string; configurab
       .filter((s) => s.configurable)
       .map((s) => ({
         name: s.slug,
-        description: `Admins: ${s.label}'s version, Fabric and mods`,
+        description: `Admins: ${s.label}'s version, Fabric, mods, location and memory`,
         type: 1,
         default_member_permissions: ADMINISTRATOR,
         options: [
@@ -66,6 +66,24 @@ export function adminCommands(servers: { slug: string; label: string; configurab
                 ],
               },
               { name: 'mods', description: 'Modrinth slugs, comma-separated (e.g. lithium, worldedit); "none" removes all', type: 3, max_length: 500 },
+              {
+                name: 'location',
+                description: 'Where the next wake starts it (the US costs more an hour)',
+                type: 3,
+                choices: [
+                  { name: 'Germany', value: 'eu' },
+                  { name: 'US East', value: 'us' },
+                ],
+              },
+              {
+                name: 'memory',
+                description: '4 GB for vanilla, 8 GB for mods or a big world',
+                type: 4,
+                choices: [
+                  { name: '4 GB', value: 4 },
+                  { name: '8 GB', value: 8 },
+                ],
+              },
             ],
           },
         ],

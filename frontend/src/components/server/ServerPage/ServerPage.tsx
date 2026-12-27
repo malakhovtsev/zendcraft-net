@@ -6,7 +6,7 @@ import Hint from '@/components/ui/Hint/Hint';
 import WorldMap from '@/components/map/WorldMap/WorldMap';
 import YouTubeShorts from '@/components/media/YouTubeShorts/YouTubeShorts';
 import ServerStatus, { ServerStatusData } from '@/components/server/ServerStatus/ServerStatus';
-import { DISCORD_INVITE, ServerConfig } from '@/config/servers';
+import { DISCORD_INVITE, LOCATIONS, ServerConfig } from '@/config/servers';
 import styles from './ServerPage.module.css';
 
 const POLL_MS = 10_000;
@@ -72,6 +72,7 @@ interface ServerInfo {
   difficulty?: string
   gameMode?: string
   mods?: string[]
+  location?: string // Hetzner's, e.g. fsn1
 }
 
 // The config's details, with the values the server last published.
@@ -91,7 +92,7 @@ function useDetails(server: ServerConfig) {
     'Game mode': info?.gameMode,
   };
   const details = server.details.map(([label, value]): [string, string] => [label, published[label] || value]);
-  return { details, mods: info?.mods ?? [] };
+  return { details, mods: info?.mods ?? [], place: info?.location ? LOCATIONS[info.location] : undefined };
 }
 
 export default function ServerPage({ server }: { server: ServerConfig }) {
@@ -106,8 +107,10 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
       : server.status.kind === 'paused'
         ? { online: false, paused: true, playerCount: 0, pausedReason: server.status.reason }
         : liveStatus;
-  const RegionFlag = Flag[server.region.flag];
-  const { details, mods } = useDetails(server);
+  const { details, mods, place } = useDetails(server);
+  // Where it last ran, if it published that (it can move)
+  const region = place?.region ?? server.region;
+  const RegionFlag = Flag[region.flag];
   // A map that can't be loaded (none drawn yet, e.g. a new world) isn't shown
   const [mapMissing, setMapMissing] = useState(false);
   const hideMap = useCallback(() => setMapMissing(true), []);
@@ -134,12 +137,12 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
         loading={live ? loading : false}
         status={status}
         showPlayers={live !== null}
-        pingUrl={live?.pingUrl}
-        pingPlace={live?.pingPlace}
+        pingUrl={live ? (place?.pingUrl ?? live.pingUrl) : undefined}
+        pingPlace={live ? (place?.pingPlace ?? live.pingPlace) : undefined}
         testPing={live ? pingOverride : null}
       />
       <p>
-        Region: <b>{server.region.name}</b> <RegionFlag />
+        Region: <b>{region.name}</b> <RegionFlag />
       </p>
       {details.map(([label, value]) => (
         <p key={label}>

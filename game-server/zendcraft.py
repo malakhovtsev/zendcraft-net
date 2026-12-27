@@ -690,6 +690,8 @@ def server_info(port):
     mods = sorted(p.stem for p in (SERVER_DIR / "mods").glob("*.jar")) if (SERVER_DIR / "mods").is_dir() else []
     if mods:
         info["mods"] = mods
+    if os.environ.get("SERVER_LOCATION"):  # Hetzner's, e.g. fsn1
+        info["location"] = os.environ["SERVER_LOCATION"]
     return info
 
 

@@ -130,11 +130,28 @@ def unit(path, server):
     text = path.read_text()
     for key, value in {
         "DESCRIPTION": server["description"],
-        "MEMORY_MIN": server["memory"]["min"],
-        "MEMORY_MAX": server["memory"]["max"],
+        "MEMORY_MIN": memory(server, "min"),
+        "MEMORY_MAX": memory(server, "max"),
     }.items():
         text = text.replace(f"@{key}@", value)
     return text
+
+
+def memory(server, which):
+    """Java's heap: servers.json's, unless the wake passes the setup's
+    (MEMORY_MIN/MEMORY_MAX, from /modern setup's machine)."""
+    value = os.environ.get(f"MEMORY_{which.upper()}") or server["memory"][which]
+    if not re.fullmatch(r"[1-9][0-9]?G", value):
+        sys.exit(f"not a heap size: {value!r}")
+    return value
+
+
+def location(server):
+    """Where it's created: servers.json's, or the setup's (SERVER_LOCATION)."""
+    value = os.environ.get("SERVER_LOCATION") or server["hetzner"]["location"]
+    if not re.fullmatch(r"[a-z]{3}[0-9]?", value):
+        sys.exit(f"not a Hetzner location: {value!r}")
+    return value
 
 
 def java_package(server):
@@ -179,6 +196,8 @@ def main():
             "DDNS_HOST": server["dnsHost"],
             "GAME_PORT": server["port"],
             "IDLE_SECONDS": server["idleSeconds"],
+            # Published for the site (its region and ping)
+            "SERVER_LOCATION": location(server),
             # Admin commands from Discord (/whitelist, /kick)
             "COMMAND_QUEUE": f"zendcraft-{sys.argv[1]}-commands",
         }.items()

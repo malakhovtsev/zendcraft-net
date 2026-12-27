@@ -3,7 +3,7 @@ import { getServerStatus } from '../gameServer/status';
 import { findServer } from '../gameServer/hetzner';
 import { findGameServer, GameServerConfig, gameServer, gameServers } from '../config';
 import { updatePanel, WAKE_BUTTON } from './panel';
-import { currentSetup, describe, resolveSetup, runningVersion, saveSetup, SLUG } from './setup';
+import { currentSetup, describe, MemoryGb, Region, resolveSetup, runningVersion, saveSetup, SLUG } from './setup';
 import {
   adminCommands,
   adminConfig,
@@ -227,8 +227,10 @@ async function setup(server: GameServerConfig, interaction: Interaction): Promis
   const version = option(interaction, 'version').trim();
   const loader = option(interaction, 'loader') as '' | 'vanilla' | 'fabric';
   const modsText = option(interaction, 'mods').trim().toLowerCase();
+  const region = option(interaction, 'location') as '' | Region;
+  const memory = Number(option(interaction, 'memory')) as 0 | MemoryGb;
   const [current, running] = await Promise.all([currentSetup(server), runningVersion(server)]);
-  if (!version && !loader && !modsText) return describe(server, current, running);
+  if (!version && !loader && !modsText && !region && !memory) return describe(server, current, running);
 
   let mods: string[] | undefined;
   if (modsText) {
@@ -240,6 +242,8 @@ async function setup(server: GameServerConfig, interaction: Interaction): Promis
     version: version || undefined,
     loader: loader || undefined,
     mods,
+    region: region || undefined,
+    memoryGb: memory || undefined,
     by: interaction.member?.user?.id,
   });
   if ('problem' in result) return result.problem;

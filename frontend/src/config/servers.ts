@@ -12,6 +12,13 @@ export type StatusSource =
   | { kind: 'coming' } // planned, not running yet
   | { kind: 'paused'; reason: string }
 
+// A server that can move (/modern setup) publishes its Hetzner location;
+// these are what the page shows and pings for each.
+export const LOCATIONS: Record<string, { region: ServerConfig['region']; pingUrl: string; pingPlace: string }> = {
+  fsn1: { region: { name: 'Germany', flag: 'DE' }, pingUrl: 'https://fsn1-speed.hetzner.com/', pingPlace: 'Germany' },
+  ash: { region: { name: 'US East', flag: 'US' }, pingUrl: 'https://ash-speed.hetzner.com/', pingPlace: 'US East' },
+}
+
 export interface ServerConfig {
   slug: string // the page's path, /<slug>/
   nav: string // its button under the logo
