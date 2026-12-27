@@ -82,7 +82,7 @@ export const servers: ServerConfig[] = [
     title: 'Java Edition: Modern Survival',
     tagline: {
       word: 'MODERN',
-      hint: 'Survival on the newest version of Minecraft, started fresh in December 2026.',
+      hint: 'Survival on the newest version of Minecraft.',
     },
     // Until it has its own picture
     headerImage: '/images/header/java-og.webp',
@@ -92,6 +92,8 @@ export const servers: ServerConfig[] = [
     details: [
       ['Version', '26.4.1'],
       ['Difficulty', 'NORMAL'],
+      // Changes with each reset (a new season)
+      ['World started', 'December 2026'],
     ],
     info: '/info/java-modern.json',
     joinOnDiscord: true,
