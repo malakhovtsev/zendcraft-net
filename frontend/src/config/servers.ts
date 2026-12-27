@@ -77,6 +77,27 @@ export const servers: ServerConfig[] = [
     shorts: { intro: 'The city in videos:', ids: ['c3YCBiGu02E', 'Rl4gHAwp--Y'] },
   },
   {
+    slug: 'modern',
+    nav: 'Modern',
+    title: 'Java Edition: Modern Survival',
+    tagline: {
+      word: 'MODERN',
+      hint: 'Survival on the newest version of Minecraft, started fresh in December 2026.',
+    },
+    // Until it has its own picture
+    headerImage: '/images/header/java-og.webp',
+    region: { name: 'Germany', flag: 'DE' },
+    // Hetzner's test server in Falkenstein, the game server's datacenter.
+    status: { kind: 'live', api: '/api/servers/modern', pingUrl: 'https://fsn1-speed.hetzner.com/', pingPlace: 'Germany' },
+    details: [
+      ['Version', '26.4.1'],
+      ['Difficulty', 'NORMAL'],
+    ],
+    info: '/info/java-modern.json',
+    joinOnDiscord: true,
+    map: { tiles: '/map-tiles/java-modern', live: '/live/java-modern.json' },
+  },
+  {
     slug: 'bedrock',
     nav: 'Bedrock',
     title: 'Bedrock Edition',
