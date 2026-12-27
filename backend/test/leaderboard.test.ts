@@ -13,7 +13,11 @@ vi.mock('../src/config', () => ({
   findGameServer: () => undefined,
   sessions: { table: 'test' },
 }));
-vi.mock('../src/sessions/store', () => ({ listSessions: mocks.listSessions, listDeaths: mocks.listDeaths }));
+vi.mock('../src/sessions/store', () => ({
+  listSessions: mocks.listSessions,
+  listDeaths: mocks.listDeaths,
+  listStats: async () => [],
+}));
 vi.mock('@aws-sdk/client-ssm', () => ({
   SSMClient: class {
     send = mocks.ssmSend;
@@ -36,7 +40,9 @@ const s = (player: string, start: string, seconds: number, blocks?: number) => (
 const t = (iso: string) => Math.floor(Date.parse(iso) / 1000);
 
 describe('leaderboardText', () => {
-  it('ranks time, distance and deaths, each since its first record', () => {
+  const now = new Date('2026-12-30T00:00:00Z');
+
+  it("1.5.2: a table of recorded time, distance and deaths, and who's most", () => {
     const text = leaderboardText(
       'Classic',
       [
@@ -49,26 +55,59 @@ describe('leaderboardText', () => {
         { player: 'Steve', at: '2026-12-28T00:10:00Z', cause: 'drowned' },
         { player: 'steve', at: '2026-12-28T00:20:00Z', cause: 'fell from a high place' },
       ],
-      new Date('2026-12-30T00:00:00Z'),
+      [],
+      now,
     );
     expect(text).toBe(
       [
         '## 🏆 Classic leaderboard',
-        '',
-        `⏱️ **Time played** (since <t:${t('2025-07-11T00:00:00Z')}:D>)`,
-        '🥇 alex\\_1: 2 h 1 min',
-        '🥈 Steve: 1 h 10 min',
-        '',
-        `🚶 **Distance travelled** (since <t:${t('2026-12-28T00:00:00Z')}:D>)`,
-        '🥇 Steve: 2.5 km',
-        '🥈 ALEX\\_1: 300 m', // each board shows the first spelling it saw
-        '',
-        `💀 **Deaths** (since <t:${t('2026-12-28T00:10:00Z')}:D>)`,
-        '🥇 Steve: 2',
-        '',
-        `-# Updated <t:${t('2026-12-30T00:00:00Z')}:R>, after each session.`,
+        '```',
+        '   Player  Time  Distance  Deaths',
+        '🥇 alex_1   2 h     300 m       0',
+        ' 2 Steve    1 h    2.5 km       2',
+        '```',
+        '**Most time played:** 🥇 **alex\\_1** (2 h)',
+        '**Most distance travelled:** 🥇 **Steve** (2.5 km)',
+        '**Most deaths:** 🥇 **Steve** (2)',
+        `-# Time played since <t:${t('2025-07-11T00:00:00Z')}:D>; distance and deaths since <t:${t('2026-12-28T00:00:00Z')}:D>. Updated <t:${t('2026-12-30T00:00:00Z')}:R>.`,
       ].join('\n'),
     );
+  });
+
+  it("1.7+: Minecraft's own stats, with mob kills and blocks placed", () => {
+    const stat = (player: string, seconds: number, blocks: number, deaths: number, mobKills: number, placed: number) => ({
+      player,
+      at: '2026-12-29T00:00:00Z',
+      seconds,
+      blocks,
+      deaths,
+      mobKills,
+      placed,
+    });
+    const text = leaderboardText('Creative', [], [], [stat('Bob', 349, 1587, 0, 0, 3), stat('Alex', 172532, 940740, 2, 96, 25859)], now);
+    expect(text).toBe(
+      [
+        '## 🏆 Creative leaderboard',
+        '```',
+        '   Player   Time  Distance  Deaths  Mob kills  Placed',
+        '🥇 Alex     48 h  940.7 km       2         96  25,859',
+        ' 2 Bob     6 min    1.6 km       0          0       3',
+        '```',
+        '**Most time played:** 🥇 **Alex** (48 h)',
+        '**Most distance travelled:** 🥇 **Alex** (940.7 km)',
+        '**Most deaths:** 🥇 **Alex** (2)',
+        '**Most mobs killed:** 🥇 **Alex** (96)',
+        '**Most blocks placed:** 🥇 **Alex** (25,859)',
+        `-# Minecraft's own stats, all time. Updated <t:${t('2026-12-30T00:00:00Z')}:R>.`,
+      ].join('\n'),
+    );
+  });
+
+  it('before any recording: time only, and says when the rest starts', () => {
+    const text = leaderboardText('Classic', [s('Steve', '2025-07-11T00:00:00Z', 3600)], [], [], now);
+    expect(text).toContain('🥇 Steve    1 h         –       –');
+    expect(text).toContain('distance and deaths from the next session');
+    expect(text).not.toContain('Most deaths');
   });
 
   it('says when nobody has played', () => {
@@ -101,7 +140,7 @@ describe('refreshLeaderboard', () => {
     expect(post.path).toBe('/channels/chan/messages');
     expect(post.auth).toBe('Bot bot-token');
     expect(JSON.parse(post.body!)).toMatchObject({ allowed_mentions: { parse: [] } });
-    expect(JSON.parse(post.body!).content).toContain('🥇 Steve: 1 h');
+    expect(JSON.parse(post.body!).content).toContain('🥇 Steve');
   });
 
   it('edits its own message after that', async () => {

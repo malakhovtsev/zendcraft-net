@@ -25,10 +25,16 @@ function authorized(token: string | undefined): boolean {
 // A distance in blocks: a whole number, and no more than anyone could travel.
 const validBlocks = (b: unknown) => Number.isInteger(b) && (b as number) >= 0 && (b as number) <= 10_000_000;
 const shortText = (t: unknown) => typeof t === 'string' && t.length <= 200;
+const STAT_KEYS = ['seconds', 'blocks', 'deaths', 'mobKills', 'placed'];
+const validStats = (s: unknown) =>
+  typeof s === 'object' &&
+  s !== null &&
+  Object.keys(s).length === STAT_KEYS.length &&
+  STAT_KEYS.every((k) => Number.isInteger((s as Record<string, unknown>)[k]) && ((s as Record<string, number>)[k] >= 0) && (s as Record<string, number>)[k] <= 1e12);
 
 function validEvent(e: unknown): e is GameEvent {
   if (typeof e !== 'object' || e === null) return false;
-  const { type, player, at, reason, blocks, cause } = e as Record<string, unknown>;
+  const { type, player, at, reason, blocks, cause, stats } = e as Record<string, unknown>;
   if (typeof at !== 'string' || Number.isNaN(Date.parse(at))) return false;
   if (type === 'stop') {
     if (blocks === undefined) return true;
@@ -36,9 +42,10 @@ function validEvent(e: unknown): e is GameEvent {
     const entries = Object.entries(blocks);
     return entries.length <= 100 && entries.every(([name, b]) => PLAYER.test(name) && validBlocks(b));
   }
-  if (type !== 'join' && type !== 'leave' && type !== 'death') return false;
+  if (type !== 'join' && type !== 'leave' && type !== 'death' && type !== 'stats') return false;
   if (typeof player !== 'string' || !PLAYER.test(player)) return false;
   if (type === 'death') return shortText(cause);
+  if (type === 'stats') return validStats(stats);
   if (type === 'join') return true;
   return (reason === undefined || shortText(reason)) && (blocks === undefined || validBlocks(blocks));
 }
@@ -51,7 +58,7 @@ router.post('/game-events', express.json({ limit: '64kb' }), async (req, res) =>
   const { server, events } = req.body ?? {};
   if (!SERVERS.has(server)) return res.status(400).json({ error: 'unknown server' });
   if (!Array.isArray(events) || events.length > MAX_EVENTS || !events.every(validEvent)) {
-    return res.status(400).json({ error: `events must be up to ${MAX_EVENTS} join, leave, death or stop events` });
+    return res.status(400).json({ error: `events must be up to ${MAX_EVENTS} join, leave, death, stats or stop events` });
   }
 
   await applyEvents(server, events);

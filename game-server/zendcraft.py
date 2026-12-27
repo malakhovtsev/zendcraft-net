@@ -448,6 +448,93 @@ class Travel:
         return totals
 
 
+# --- Minecraft's own stats (1.7+) ------------------------------------------------
+
+# Item uses that aren't placing a block, so "placed" counts blocks only.
+NOT_PLACING = (
+    "_sword", "_pickaxe", "_axe", "_shovel", "_hoe", "bow", "trident", "shield", "flint_and_steel",
+    "ender_pearl", "ender_eye", "snowball", "egg", "potion", "bucket", "fishing_rod", "shears",
+    "elytra", "firework_rocket", "spawn_egg", "experience_bottle", "bone_meal", "boat", "minecart",
+    "apple", "bread", "beef", "porkchop", "chicken", "mutton", "rabbit", "cod", "salmon", "potato",
+    "carrot", "melon_slice", "cookie", "pie", "stew", "soup", "berries", "_helmet", "_chestplate",
+    "_leggings", "_boots", "map", "book", "name_tag", "lead", "saddle", "totem",
+)
+STAT_NAMES = STATE / "stat-names.json"  # UUID -> name, looked up once per wake
+
+
+def stat_summary(data):
+    """Play time, distance, deaths, mob kills and blocks placed from one
+    stats file: the 1.13+ format, or the flat one from before."""
+    if "stats" in data:
+        s = data["stats"]
+        c = s.get("minecraft:custom", {})
+        ticks = c.get("minecraft:play_time", c.get("minecraft:play_one_minute", 0))
+        cm = sum(v for k, v in c.items() if k.endswith("_one_cm") and k != "minecraft:fall_one_cm")
+        uses = s.get("minecraft:used", {}).items()
+        placed = sum(v for k, v in uses if not k.endswith(NOT_PLACING))
+        deaths, kills = c.get("minecraft:deaths", 0), c.get("minecraft:mob_kills", 0)
+    else:
+        ticks = data.get("stat.playOneMinute", 0)
+        cm = sum(v for k, v in data.items() if k.endswith("OneCm") and k != "stat.fallOneCm")
+        uses = [(k[len("stat.useItem."):].replace(".", ":", 1), v) for k, v in data.items() if k.startswith("stat.useItem.")]
+        placed = sum(v for k, v in uses if not k.endswith(NOT_PLACING))
+        deaths, kills = data.get("stat.deaths", 0), data.get("stat.mobKills", 0)
+    return {"seconds": ticks // 20, "blocks": cm // 100, "deaths": deaths, "mobKills": kills, "placed": placed}
+
+
+def stat_names(uuids):
+    """Names for stats files (named by UUID): from usercache.json, else, on
+    a server that checks accounts, Mojang's profile lookup, remembered."""
+    names = {}
+    try:
+        names = json.loads(STAT_NAMES.read_text())
+    except Exception:  # noqa: BLE001 - none yet
+        pass
+    try:
+        for p in json.loads((SERVER_DIR / "usercache.json").read_text()):
+            names[p["uuid"]] = p["name"]
+    except Exception:  # noqa: BLE001
+        pass
+    if accounts_checked():
+        for uuid in uuids:
+            if uuid in names:
+                continue
+            try:
+                url = "https://sessionserver.mojang.com/session/minecraft/profile/" + uuid.replace("-", "")
+                with urllib.request.urlopen(url, timeout=5) as r:
+                    names[uuid] = json.load(r)["name"]
+            except Exception:  # noqa: BLE001 - unknown for now; tried next time
+                pass
+    STAT_NAMES.write_text(json.dumps(names))
+    return names
+
+
+def read_stats():
+    """{name: summary} for everyone in world/stats; empty on 1.5.2, which
+    keeps stats on the player's computer."""
+    files = sorted((SERVER_DIR / "world" / "stats").glob("*.json"))
+    if not files:
+        return {}
+    names = stat_names([f.stem for f in files])
+    out = {}
+    for f in files:
+        name = names.get(f.stem)
+        if not name or not NICKNAME.fullmatch(name):
+            continue
+        try:
+            out[name] = stat_summary(json.loads(f.read_text()))
+        except Exception:  # noqa: BLE001 - mid-write: next time
+            continue
+    return out
+
+
+def publish_stats(stats):
+    at = now_iso()
+    events = [{"type": "stats", "player": n, "at": at, "stats": v} for n, v in sorted(stats.items())]
+    for i in range(0, len(events), 100):
+        send_events(events[i : i + 100])
+
+
 # --- server info -------------------------------------------------------------
 
 DIFFICULTIES = {"0": "PEACEFUL", "1": "EASY", "2": "NORMAL", "3": "HARD"}
@@ -758,6 +845,8 @@ def agent():
     online = ONLINE
     travel = Travel()
     next_travel = 0.0
+    sent_stats = None
+    next_stats = time.time() + 60  # once Minecraft is up
     live = bool(os.environ.get("SITE_BUCKET"))
     published = None
     next_live = 0.0
@@ -822,6 +911,16 @@ def agent():
                 travel.sample(online)
             except Exception as e:  # noqa: BLE001 - next round
                 log(f"Sampling positions failed: {e}")
+        if time.time() >= next_stats:
+            next_stats = time.time() + 600
+            try:
+                stats = read_stats()
+                if stats and stats != sent_stats:
+                    publish_stats(stats)
+                    sent_stats = stats
+                    log(f"Reported stats for {len(stats)} player(s)")
+            except Exception as e:  # noqa: BLE001 - next round
+                log(f"Reporting stats failed: {e}")
         if live and time.time() >= next_live and (online or published):
             next_live = time.time() + LIVE_EVERY
             spots = live_positions(online) if online else []
@@ -955,6 +1054,12 @@ def sleep():
     # Whoever was still on has left. The agent usually reports Minecraft's
     # own "Stopping server" line, but the server is about to disappear.
     if os.environ.get("GAME_EVENTS_TOKEN"):
+        try:
+            # Minecraft wrote everyone's final stats as it stopped.
+            if stats := read_stats():
+                publish_stats(stats)
+        except Exception as e:  # noqa: BLE001 - not worth staying awake for
+            log(f"Couldn't report stats: {e}")
         try:
             send_events([{"type": "stop", "at": now_iso()}])
         except Exception as e:  # noqa: BLE001 - not worth staying awake for

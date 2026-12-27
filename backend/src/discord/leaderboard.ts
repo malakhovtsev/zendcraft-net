@@ -1,6 +1,7 @@
 import { GetParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { discordBot, GameServerConfig } from '../config';
 import * as store from '../sessions/store';
+import { StoredStats } from '../sessions/store';
 import { Death, Session } from '../sessions/types';
 import { duration } from './format';
 
@@ -10,48 +11,122 @@ import { duration } from './format';
 // see the channel; never on the site.
 
 const TOP = 10;
-const MEDALS = ['🥇', '🥈', '🥉'];
 const API = 'https://discord.com/api/v10';
 
 const escape = (name: string) => name.replace(/[_*~`|\\]/g, (c) => `\\${c}`);
 const day = (iso: string) => `<t:${Math.floor(Date.parse(iso) / 1000)}:D>`;
 const distance = (blocks: number) => (blocks >= 1000 ? `${(blocks / 1000).toFixed(1)} km` : `${blocks} m`);
+const hours = (seconds: number) => (seconds >= 3600 ? `${Math.round(seconds / 3600).toLocaleString('en-US')} h` : duration(seconds));
+const count = (n: number) => n.toLocaleString('en-US');
 
-// Totals per player, case-insensitive (the first spelling seen is shown).
-function totals<T>(items: T[], name: (t: T) => string, amount: (t: T) => number) {
-  const byName = new Map<string, { name: string; total: number }>();
-  for (const item of items) {
-    const key = name(item).toLowerCase();
-    const entry = byName.get(key) ?? { name: name(item), total: 0 };
-    entry.total += amount(item);
-    byName.set(key, entry);
-  }
-  return [...byName.values()].filter((e) => e.total > 0).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+interface Row {
+  name: string;
+  values: Record<string, number | undefined>;
+}
+interface Column {
+  key: string;
+  title: string; // table header
+  most: string; // "Most ..." line
+  show: (n: number) => string;
 }
 
-function board(title: string, since: string | undefined, rows: { name: string; total: number }[], show: (n: number) => string) {
-  if (!rows.length || !since) return [];
-  return [
-    `${title} (since ${day(since)})`,
-    ...rows.slice(0, TOP).map((r, i) => `${MEDALS[i] ?? `${i + 1}.`} ${escape(r.name)}: ${show(r.total)}`),
-    '',
-  ];
+const TIME: Column = { key: 'seconds', title: 'Time', most: 'Most time played', show: hours };
+const DISTANCE: Column = { key: 'blocks', title: 'Distance', most: 'Most distance travelled', show: distance };
+const DEATHS: Column = { key: 'deaths', title: 'Deaths', most: 'Most deaths', show: count };
+const KILLS: Column = { key: 'mobKills', title: 'Mob kills', most: 'Most mobs killed', show: count };
+const PLACED: Column = { key: 'placed', title: 'Placed', most: 'Most blocks placed', show: count };
+
+// Totals per player, case-insensitive (the first spelling seen is shown).
+function sum<T>(items: T[], name: (t: T) => string, amount: (t: T) => number) {
+  const totals = new Map<string, { name: string; total: number }>();
+  for (const item of items) {
+    const key = name(item).toLowerCase();
+    const entry = totals.get(key) ?? { name: name(item), total: 0 };
+    entry.total += amount(item);
+    totals.set(key, entry);
+  }
+  return totals;
 }
 
 const earliest = (times: string[]) => [...times].sort()[0];
 
-export function leaderboardText(label: string, sessions: Session[], deaths: Death[], now = new Date()) {
-  const tracked = sessions.filter((s) => s.blocks !== undefined);
-  const lines = [
-    `## 🏆 ${label} leaderboard`,
-    '',
-    ...board('⏱️ **Time played**', earliest(sessions.map((s) => s.start)), totals(sessions, (s) => s.player, (s) => s.seconds), duration),
-    ...board('🚶 **Distance travelled**', earliest(tracked.map((s) => s.start)), totals(tracked, (s) => s.player, (s) => s.blocks!), distance),
-    ...board('💀 **Deaths**', earliest(deaths.map((d) => d.at)), totals(deaths, (d) => d.player, () => 1), String),
+// A monospace table: 🥇 for the leader, by time played.
+function table(rows: Row[], columns: Column[]) {
+  const top = rows.slice(0, TOP);
+  const width = Math.max(6, ...top.map((r) => r.name.length));
+  const cells = top.map((r) => columns.map((c) => (r.values[c.key] === undefined ? '–' : c.show(r.values[c.key]!))));
+  const widths = columns.map((c, i) => Math.max(c.title.length, ...cells.map((row) => row[i].length)));
+  const line = (rank: string, name: string, values: string[]) =>
+    `${rank} ${name.padEnd(width)}  ${values.map((v, i) => v.padStart(widths[i])).join('  ')}`.trimEnd();
+  return [
+    '```',
+    line('  ', 'Player', columns.map((c) => c.title)),
+    ...top.map((r, i) => line(i === 0 ? '🥇' : String(i + 1).padStart(2), r.name, cells[i])),
+    '```',
   ];
-  if (lines.length === 2) lines.push('Nobody has played yet.', '');
-  lines.push(`-# Updated <t:${Math.floor(now.getTime() / 1000)}:R>, after each session.`);
+}
+
+// "Most time played: 🥇 **Steve** (48 h)", for each column someone leads.
+function mostLines(rows: Row[], columns: Column[]) {
+  return columns.flatMap((c) => {
+    const leader = [...rows].sort((a, b) => (b.values[c.key] ?? 0) - (a.values[c.key] ?? 0))[0];
+    const value = leader?.values[c.key];
+    return value ? [`**${c.most}:** 🥇 **${escape(leader.name)}** (${c.show(value)})`] : [];
+  });
+}
+
+function board(label: string, rows: Row[], columns: Column[], note: string, now: Date) {
+  const lines = [`## 🏆 ${label} leaderboard`];
+  if (!rows.length) lines.push('Nobody has played yet.');
+  else lines.push(...table(rows, columns), ...mostLines(rows, columns));
+  lines.push(`-# ${note}Updated <t:${Math.floor(now.getTime() / 1000)}:R>.`);
   return lines.join('\n');
+}
+
+const byTime = (a: Row, b: Row) => (b.values.seconds ?? 0) - (a.values.seconds ?? 0) || a.name.localeCompare(b.name);
+
+export function leaderboardText(
+  label: string,
+  sessions: Session[],
+  deaths: Death[],
+  stats: StoredStats[] = [],
+  now = new Date(),
+) {
+  // Servers that keep Minecraft's own stats (1.7+): those, all time.
+  if (stats.length) {
+    const rows = stats
+      .map(({ player, seconds, blocks, deaths, mobKills, placed }) => ({
+        name: player,
+        values: { seconds, blocks, deaths, mobKills, placed },
+      }))
+      .sort(byTime);
+    return board(label, rows, [TIME, DISTANCE, DEATHS, KILLS, PLACED], "Minecraft's own stats, all time. ", now);
+  }
+  // Otherwise (1.5.2) what the agent records: sessions, and since 2026-12
+  // distance and deaths.
+  const tracked = sessions.filter((s) => s.blocks !== undefined);
+  const time = sum(sessions, (s) => s.player, (s) => s.seconds);
+  const walked = sum(tracked, (s) => s.player, (s) => s.blocks!);
+  const died = sum(deaths, (d) => d.player, () => 1);
+  const keys = new Set([...time.keys(), ...walked.keys(), ...died.keys()]);
+  const recording = tracked.length || deaths.length;
+  const rows = [...keys]
+    .map((k) => ({
+      name: (time.get(k) ?? walked.get(k) ?? died.get(k))!.name,
+      values: {
+        seconds: time.get(k)?.total ?? 0,
+        blocks: recording ? (walked.get(k)?.total ?? 0) : undefined,
+        deaths: recording ? (died.get(k)?.total ?? 0) : undefined,
+      },
+    }))
+    .sort(byTime);
+  const since = earliest(sessions.map((s) => s.start));
+  const statsSince = earliest([...tracked.map((s) => s.start), ...deaths.map((d) => d.at)]);
+  const note =
+    (since ? `Time played since ${day(since)}` : '') +
+    (statsSince ? `; distance and deaths since ${day(statsSince)}` : '; distance and deaths from the next session') +
+    '. ';
+  return board(label, rows, [TIME, DISTANCE, DEATHS], note, now);
 }
 
 const ssm = new SSMClient({});
@@ -75,8 +150,13 @@ async function discord(path: string, init: RequestInit = {}) {
 export async function refreshLeaderboard(server: GameServerConfig) {
   const channel = server.leaderboardChannelId;
   if (!channel || !discordBot.tokenParameter) return;
-  const [sessions, deaths] = await Promise.all([store.listSessions(server.id), store.listDeaths(server.id)]);
-  const body = JSON.stringify({ content: leaderboardText(server.label, sessions, deaths), allowed_mentions: { parse: [] } });
+  const [sessions, deaths, stats] = await Promise.all([
+    store.listSessions(server.id),
+    store.listDeaths(server.id),
+    store.listStats(server.id),
+  ]);
+  const content = leaderboardText(server.label, sessions, deaths, stats);
+  const body = JSON.stringify({ content, allowed_mentions: { parse: [] } });
   botId ??= ((await discord('/users/@me')) as { id: string }).id;
   const recent = (await discord(`/channels/${channel}/messages?limit=20`)) as { id: string; author: { id: string } }[];
   const mine = recent.find((m) => m.author.id === botId);

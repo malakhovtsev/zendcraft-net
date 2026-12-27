@@ -5,7 +5,17 @@ export type GameEvent =
   // Minecraft stopped (sleep, restart, crash noticed): everyone is gone.
   | { type: 'stop'; at: string; blocks?: Record<string, number> }
   // A death message in the log, e.g. cause "was slain by Zombie"
-  | { type: 'death'; player: string; at: string; cause: string };
+  | { type: 'death'; player: string; at: string; cause: string }
+  // Minecraft's own all-time stats for a player (1.7+ servers), as of at
+  | { type: 'stats'; player: string; at: string; stats: PlayerStats };
+
+export interface PlayerStats {
+  seconds: number; // play time
+  blocks: number; // distance travelled
+  deaths: number;
+  mobKills: number;
+  placed: number; // blocks placed
+}
 
 export interface Session {
   player: string;

@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   closeSession: vi.fn(),
   markOnline: vi.fn(),
   recordDeath: vi.fn(),
+  putStats: vi.fn(),
   refreshLeaderboard: vi.fn(),
 }));
 
@@ -21,6 +22,7 @@ vi.mock('../src/sessions/store', () => ({
   closeSession: mocks.closeSession,
   markOnline: mocks.markOnline,
   recordDeath: mocks.recordDeath,
+  putStats: mocks.putStats,
 }));
 
 const { default: app } = await import('../src/app');
@@ -75,6 +77,23 @@ describe('POST /api/game-events', () => {
     expect(mocks.closeSession).toHaveBeenCalledWith('java-1.5.2', expect.objectContaining({ player: 'Alex', blocks: 1234 }));
     expect(mocks.closeSession).toHaveBeenCalledWith('java-1.5.2', expect.objectContaining({ player: 'Steve', blocks: 99 }));
     expect(mocks.refreshLeaderboard).toHaveBeenCalledWith(expect.objectContaining({ id: 'java-1.5.2' }));
+  });
+
+  it("stores Minecraft's stats and refreshes the leaderboard", async () => {
+    const stats = { seconds: 100, blocks: 2000, deaths: 1, mobKills: 3, placed: 40 };
+    const at = '2025-01-01T01:00:00Z';
+    const res = await post({ server: 'java-creative', events: [{ type: 'stats', player: 'Alex', at, stats }] });
+    expect(res.status).toBe(200);
+    expect(mocks.putStats).toHaveBeenCalledWith('java-creative', 'Alex', at, stats);
+    expect(mocks.refreshLeaderboard).toHaveBeenCalledWith(expect.objectContaining({ id: 'java-creative' }));
+  });
+
+  it('rejects bad stats', async () => {
+    const at = '2025-01-01T01:00:00Z';
+    const good = { seconds: 1, blocks: 1, deaths: 1, mobKills: 1, placed: 1 };
+    for (const stats of [undefined, { ...good, seconds: -1 }, { ...good, placed: 1.5 }, { ...good, extra: 1 }, { seconds: 1 }]) {
+      expect((await post({ server: 'java-creative', events: [{ type: 'stats', player: 'Alex', at, stats }] })).status).toBe(400);
+    }
   });
 
   it('rejects bad distances and deaths', async () => {
