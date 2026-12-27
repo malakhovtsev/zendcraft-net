@@ -17,9 +17,9 @@
   font-size: 17px;
 }
 
-/* Minecraft's green, the same as the ping bars. */
+/* The same soft green as the ping bars' "good". */
 .statusText.online {
-  color: #55ff55;
+  color: yellowgreen;
 }
 
 /* Orange is "off": asleep or waking. Red: broken (offline), or nobody on. */
@@ -51,9 +51,9 @@
   box-shadow: 2px 2px 0 #000;
 }
 
-/* Minecraft's own green, yellow and red. */
+/* Green like "Online"; Minecraft's own yellow and red. */
 .good .bar.barOn {
-  background: #55ff55;
+  background: yellowgreen;
 }
 
 .fair .bar.barOn {
