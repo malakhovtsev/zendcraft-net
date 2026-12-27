@@ -509,23 +509,48 @@ def stat_names(uuids):
     return names
 
 
+def offline_uuid(name):
+    """The UUID a server without account checks gives a name (Java's
+    UUID.nameUUIDFromBytes of "OfflinePlayer:<name>")."""
+    import uuid
+
+    digest = bytearray(hashlib.md5(("OfflinePlayer:" + name).encode()).digest())
+    digest[6] = (digest[6] & 0x0F) | 0x30
+    digest[8] = (digest[8] & 0x3F) | 0x80
+    return str(uuid.UUID(bytes=bytes(digest)))
+
+
 def read_stats():
     """{name: summary} for everyone in world/stats; empty on 1.5.2, which
-    keeps stats on the player's computer."""
+    keeps stats on the player's computer. A world can hold three kinds of
+    file: by account UUID, by offline-mode UUID (from a time it ran without
+    account checks) and, oldest, by name. One player's files from different
+    eras are added up."""
     files = sorted((SERVER_DIR / "world" / "stats").glob("*.json"))
     if not files:
         return {}
-    names = stat_names([f.stem for f in files])
-    out = {}
+    names = stat_names([f.stem for f in files if not NICKNAME.fullmatch(f.stem)])
+    # Offline-mode UUIDs: match them against every name this server knows.
+    known = set(names.values()) | {f.stem for f in files if NICKNAME.fullmatch(f.stem)}
+    try:
+        known |= set(whitelist()) | set(read_names("ops.txt", "ops.json"))
+    except Exception:  # noqa: BLE001
+        pass
+    for name in known:
+        names.setdefault(offline_uuid(name), name)
+    out, spelling = {}, {}
     for f in files:
-        name = names.get(f.stem)
+        name = f.stem if NICKNAME.fullmatch(f.stem) else names.get(f.stem)
         if not name or not NICKNAME.fullmatch(name):
             continue
         try:
-            out[name] = stat_summary(json.loads(f.read_text()))
+            summary = stat_summary(json.loads(f.read_text()))
         except Exception:  # noqa: BLE001 - mid-write: next time
             continue
-    return out
+        key = name.lower()
+        spelling.setdefault(key, name)
+        out[key] = {k: out.get(key, {}).get(k, 0) + v for k, v in summary.items()}
+    return {spelling[k]: v for k, v in out.items()}
 
 
 def publish_stats(stats):

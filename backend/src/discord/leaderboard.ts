@@ -18,6 +18,10 @@ const day = (iso: string) => `<t:${Math.floor(Date.parse(iso) / 1000)}:D>`;
 const distance = (blocks: number) => (blocks >= 1000 ? `${(blocks / 1000).toFixed(1)} km` : `${blocks} m`);
 const hours = (seconds: number) => (seconds >= 3600 ? `${Math.round(seconds / 3600).toLocaleString('en-US')} h` : duration(seconds));
 const count = (n: number) => n.toLocaleString('en-US');
+// Compact forms for the table, so a row fits a phone: 50h, 953 (km), 25.9k
+const cellHours = (seconds: number) => (seconds >= 3600 ? `${Math.round(seconds / 3600)}h` : `${Math.max(1, Math.round(seconds / 60))}m`);
+const cellKm = (blocks: number) => (blocks < 10_000 ? (blocks / 1000).toFixed(1) : String(Math.round(blocks / 1000)));
+const cellCount = (n: number) => (n < 10_000 ? String(n) : n < 100_000 ? `${(n / 1000).toFixed(1)}k` : `${Math.round(n / 1000)}k`);
 
 interface Row {
   name: string;
@@ -26,15 +30,16 @@ interface Row {
 interface Column {
   key: string;
   title: string; // table header
-  most: string; // "Most ..." line
-  show: (n: number) => string;
+  cell: (n: number) => string; // compact, in the table
+  leader: string; // its row in the leaders table
+  show: (n: number) => string; // in full, there
 }
 
-const TIME: Column = { key: 'seconds', title: 'Time', most: 'Most time played', show: hours };
-const DISTANCE: Column = { key: 'blocks', title: 'Distance', most: 'Most distance travelled', show: distance };
-const DEATHS: Column = { key: 'deaths', title: 'Deaths', most: 'Most deaths', show: count };
-const KILLS: Column = { key: 'mobKills', title: 'Mob kills', most: 'Most mobs killed', show: count };
-const PLACED: Column = { key: 'placed', title: 'Placed', most: 'Most blocks placed', show: count };
+const TIME: Column = { key: 'seconds', title: 'Time', cell: cellHours, leader: 'Time played', show: hours };
+const DISTANCE: Column = { key: 'blocks', title: 'Km', cell: cellKm, leader: 'Distance', show: distance };
+const DEATHS: Column = { key: 'deaths', title: 'Died', cell: cellCount, leader: 'Deaths', show: count };
+const KILLS: Column = { key: 'mobKills', title: 'Kills', cell: cellCount, leader: 'Mobs killed', show: count };
+const PLACED: Column = { key: 'placed', title: 'Blocks', cell: cellCount, leader: 'Blocks placed', show: count };
 
 // Totals per player, case-insensitive (the first spelling seen is shown).
 function sum<T>(items: T[], name: (t: T) => string, amount: (t: T) => number) {
@@ -50,14 +55,19 @@ function sum<T>(items: T[], name: (t: T) => string, amount: (t: T) => number) {
 
 const earliest = (times: string[]) => [...times].sort()[0];
 
+// Names up to 16 characters would push the tables past a phone's width:
+// 12 fit, longer ones are cut with "…".
+const NAME_WIDTH = 12;
+const short = (name: string) => (name.length > NAME_WIDTH ? `${name.slice(0, NAME_WIDTH - 1)}…` : name);
+
 // A monospace table: 🥇 for the leader, by time played.
 function table(rows: Row[], columns: Column[]) {
-  const top = rows.slice(0, TOP);
+  const top = rows.slice(0, TOP).map((r) => ({ ...r, name: short(r.name) }));
   const width = Math.max(6, ...top.map((r) => r.name.length));
-  const cells = top.map((r) => columns.map((c) => (r.values[c.key] === undefined ? '–' : c.show(r.values[c.key]!))));
+  const cells = top.map((r) => columns.map((c) => (r.values[c.key] === undefined ? '–' : c.cell(r.values[c.key]!))));
   const widths = columns.map((c, i) => Math.max(c.title.length, ...cells.map((row) => row[i].length)));
   const line = (rank: string, name: string, values: string[]) =>
-    `${rank} ${name.padEnd(width)}  ${values.map((v, i) => v.padStart(widths[i])).join('  ')}`.trimEnd();
+    `${rank} ${name.padEnd(width)} ${values.map((v, i) => v.padStart(widths[i])).join(' ')}`.trimEnd();
   return [
     '```',
     line('  ', 'Player', columns.map((c) => c.title)),
@@ -66,19 +76,27 @@ function table(rows: Row[], columns: Column[]) {
   ];
 }
 
-// "Most time played: 🥇 **Steve** (48 h)", for each column someone leads.
-function mostLines(rows: Row[], columns: Column[]) {
-  return columns.flatMap((c) => {
+// Who leads each stat, as a second table: the stat, its leader, the value.
+function leaders(rows: Row[], columns: Column[]) {
+  const lines = columns.flatMap((c) => {
     const leader = [...rows].sort((a, b) => (b.values[c.key] ?? 0) - (a.values[c.key] ?? 0))[0];
     const value = leader?.values[c.key];
-    return value ? [`**${c.most}:** 🥇 **${escape(leader.name)}** (${c.show(value)})`] : [];
+    return value ? [[c.leader, short(leader.name), c.show(value)]] : [];
   });
+  if (!lines.length) return [];
+  const widths = [0, 1, 2].map((i) => Math.max(...lines.map((l) => l[i].length)));
+  return [
+    '🏆 **Leaders**',
+    '```',
+    ...lines.map(([stat, name, value]) => `${stat.padEnd(widths[0])} ${name.padEnd(widths[1])} ${value.padStart(widths[2])}`),
+    '```',
+  ];
 }
 
 function board(label: string, rows: Row[], columns: Column[], note: string, now: Date) {
   const lines = [`## 🏆 ${label} leaderboard`];
   if (!rows.length) lines.push('Nobody has played yet.');
-  else lines.push(...table(rows, columns), ...mostLines(rows, columns));
+  else lines.push(...table(rows, columns), ...leaders(rows, columns));
   lines.push(`-# ${note}Updated <t:${Math.floor(now.getTime() / 1000)}:R>.`);
   return lines.join('\n');
 }
