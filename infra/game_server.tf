@@ -60,6 +60,7 @@ locals {
     host        = "${s.dnsHost}.zendcraft.net"
     port        = s.port
     hetznerName = s.hetzner.name
+    location    = s.hetzner.location
     # Discord: commands in this category act on this server; this role wakes it
     discordCategoryId = try(s.discord.categoryId, "")
     wakeRoleId        = try(s.discord.wakeRoleId, "")
