@@ -20,10 +20,10 @@ describe('status message', () => {
     expect(panelMessage(server, {}, 0).content).toBe('😴 **Creative** is asleep');
   });
 
-  it('waking: who woke it, button kept in case it got stuck', () => {
+  it('waking: who woke it, button greyed out', () => {
     const m = panelMessage(server, { state: 'waking', ...woke }, 0);
     expect(m.content).toBe('☀️ **Creative** is waking up…\n-# Woken by <@123> <t:1798365600:R>');
-    expect(button(m)).toBe('wake:creative');
+    expect(m.components[0].components[0]).toMatchObject({ disabled: true, style: 2 });
   });
 
   it('up: players and the idle time, no button', () => {
