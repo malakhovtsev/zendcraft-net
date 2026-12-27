@@ -164,11 +164,12 @@ jobs:
             echo "The reply is ${age}s old; Discord no longer accepts edits"
             exit 0
           fi
-          hours=$(( IDLE_SECONDS / 3600 ))
+          # 1800 → "30 min", 7200 → "2 h"
+          if [ $(( IDLE_SECONDS % 3600 )) -eq 0 ]; then idle="$(( IDLE_SECONDS / 3600 )) h"; else idle="$(( IDLE_SECONDS / 60 )) min"; fi
           if [ "$OUTCOME" = success ]; then
-            text="🟢 **$SERVER_LABEL is up!** Hop on. It goes back to sleep after ${hours} hours without players."
+            text="🟢 **$SERVER_LABEL is up!** (sleeps after $idle idle)"
           else
-            text="⚠️ **$SERVER_LABEL didn't start** this time. It cleans itself up; try \`/wake-up\` again in a few minutes."
+            text="⚠️ **$SERVER_LABEL didn't start.** Try again in a few minutes."
           fi
           app=$(jq -r .applicationId <<< "$reply")
           curl -fsS -X PATCH -H 'Content-Type: application/json' \

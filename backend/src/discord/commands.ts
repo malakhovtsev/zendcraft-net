@@ -1,5 +1,5 @@
 import { PutParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
-import { cleanMotd, getServerStatus } from '../gameServer/status';
+import { getServerStatus } from '../gameServer/status';
 import { findServer } from '../gameServer/hetzner';
 import { GameServerConfig, gameServer, gameServers } from '../config';
 import {
@@ -77,15 +77,14 @@ async function statusLine(server: GameServerConfig): Promise<string> {
   switch (state) {
     case 'online': {
       const players = ping!.playersOnline;
-      const who = players === 0 ? 'nobody on yet' : `${players}/${ping!.playersMax} playing`;
-      return `🟢 ${name} is online: ${cleanMotd(ping!.motd)}, ${who}.`;
+      return `🟢 ${name} is up · ${players === 0 ? 'nobody on' : `${players} playing`}`;
     }
     case 'waking':
-      return `⏳ ${name} is waking up, usually ready in a couple of minutes.`;
+      return `⏳ ${name} is waking up…`;
     case 'sleeping':
-      return `😴 ${name} is asleep while nobody plays. \`/wake-up\` in its channels starts it.`;
+      return `😴 ${name} is asleep · \`/wake-up\` to start`;
     default:
-      return `🔴 ${name} is offline: the machine is up but Minecraft isn't answering.`;
+      return `🔴 ${name} isn't answering`;
   }
 }
 
@@ -102,7 +101,7 @@ async function wakeUp(interaction: Interaction): Promise<Reply> {
   // Not cached: a server that just started going to sleep must not look awake.
   const machine = await findServer(gameServer.hetznerToken, target.hetznerName, 3000, 0);
   if (machine && !machine.goingToSleep) {
-    return say(`${target.label} is already awake (or waking up). Check \`/status\`.`, true);
+    return say(`${target.label} is already up.`, true);
   }
 
   if (wakeConfig.replyParameter) {
@@ -144,10 +143,10 @@ async function wakeUp(interaction: Interaction): Promise<Reply> {
   if (machine?.goingToSleep) {
     // The workflow waits for it to finish saving, then builds it again.
     return say(
-      `☀️ **Waking up!** ${target.label} was just going to sleep, so it finishes saving its world first. This message changes when it's ready, usually in a few minutes.`,
+      '☀️ **Waking up…** after it finishes saving.',
     );
   }
-  return say('☀️ **Waking up!** This message changes when it\'s ready, usually in a couple of minutes.');
+  return say('☀️ **Waking up…**');
 }
 
 // Checks that need no network, answered right away (privately). Returns null

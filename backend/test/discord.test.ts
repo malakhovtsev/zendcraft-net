@@ -178,7 +178,7 @@ describe('/status', () => {
     expect(first).toEqual({ type: 5 });
     expect(mocks.lambdaSend.mock.calls[0][0].input.InvocationType).toBe('Event');
     expect(edit!.url).toBe('https://discord.com/api/v10/webhooks/app-1/interaction-token/messages/@original');
-    expect(edit!.content).toBe('🟢 **Classic** is online: ZendCraft, 2/20 playing.');
+    expect(edit!.content).toBe('🟢 **Classic** is up · 2 playing');
     expect(mocks.getServerStatus.mock.calls[0][0].server.slug).toBe('classic');
   });
 
@@ -240,7 +240,7 @@ describe('/wake-up', () => {
   it('wakes a server that is going to sleep again, after it has saved', async () => {
     mocks.findServer.mockResolvedValue({ status: 'running', created: new Date(), goingToSleep: true });
     const { edit, fetchSpy } = await run(command('wake-up', ['role-classic']));
-    expect(edit!.content).toContain('finishes saving its world first');
+    expect(edit!.content).toContain('after it finishes saving');
     expect(fetchSpy!.mock.calls.some(([url]) => String(url).includes('github'))).toBe(true);
     // Asked Hetzner afresh, not from the cache
     expect(mocks.findServer).toHaveBeenCalledWith('hetzner-token', 'zendcraft-classic', 3000, 0);
@@ -249,14 +249,14 @@ describe('/wake-up', () => {
   it('does nothing when the server already exists', async () => {
     mocks.findServer.mockResolvedValue({ status: 'running', created: new Date() });
     const { edit, fetchSpy } = await run(command('wake-up', ['role-classic']));
-    expect(edit!.content).toContain('already awake');
+    expect(edit!.content).toContain('already up');
     expect(fetchSpy!.mock.calls.some(([url]) => String(url).includes('github'))).toBe(false);
   });
 
   it('starts the wake workflow on main', async () => {
     mocks.findServer.mockResolvedValue(null);
     const { edit, fetchSpy } = await run(command('wake-up', ['role-classic']));
-    expect(edit!.content).toContain('Waking up!');
+    expect(edit!.content).toContain('Waking up…');
     const [url, init] = fetchSpy!.mock.calls.find(([u]) => String(u).includes('github'))!;
     expect(url).toBe('https://api.github.com/repos/malakhovtsev/zendcraft-net/actions/workflows/game-server-wake.yml/dispatches');
     expect(JSON.parse(init!.body as string)).toEqual({ ref: 'main', inputs: { server: 'classic' } });
@@ -280,7 +280,7 @@ describe('/wake-up', () => {
     wakeConfig.replyParameter = '/zendcraft/discord/wake-reply';
     mocks.ssmSend.mockRejectedValue(new Error('denied'));
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect((await run(command('wake-up', ['role-classic']))).edit!.content).toContain('Waking up!');
+    expect((await run(command('wake-up', ['role-classic']))).edit!.content).toContain('Waking up…');
   });
 
   it('says so when GitHub refuses', async () => {
