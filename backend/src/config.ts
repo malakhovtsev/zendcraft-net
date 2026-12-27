@@ -31,6 +31,7 @@ export interface GameServerConfig {
   discordCategoryId?: string;
   wakeRoleId?: string;
   commandQueueUrl?: string; // admin commands for its agent (/whitelist, /kick)
+  leaderboardChannelId?: string; // where the bot keeps its leaderboard message
 }
 
 export const gameServers: GameServerConfig[] = process.env.GAME_SERVERS
@@ -49,6 +50,12 @@ export const gameServers: GameServerConfig[] = process.env.GAME_SERVERS
     ];
 
 export const findGameServer = (slug: string) => gameServers.find((s) => s.slug === slug);
+
+// The bot's own token, for posting without a command (the leaderboard): an
+// SSM parameter name, so the token isn't in the function's settings.
+export const discordBot = {
+  tokenParameter: process.env.DISCORD_BOT_TOKEN_PARAMETER || '',
+};
 
 // Play sessions (DynamoDB), recorded from events the game server sends.
 export const sessions = {

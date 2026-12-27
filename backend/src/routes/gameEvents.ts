@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import express, { Router } from 'express';
 import { gameServers, sessions } from '../config';
+import { refreshLeaderboard } from '../discord/leaderboard';
 import { applyEvents } from '../sessions/events';
 import { GameEvent } from '../sessions/types';
 
@@ -54,6 +55,15 @@ router.post('/game-events', express.json({ limit: '64kb' }), async (req, res) =>
   }
 
   await applyEvents(server, events);
+  // A finished session or a death changes the leaderboard. Never fails the
+  // events: the next change refreshes it anyway.
+  if (events.some((e: GameEvent) => e.type !== 'join')) {
+    try {
+      await refreshLeaderboard(gameServers.find((s) => s.id === server)!);
+    } catch (err) {
+      console.error('Leaderboard not refreshed:', (err as Error).message);
+    }
+  }
   res.json({ applied: events.length });
 });
 

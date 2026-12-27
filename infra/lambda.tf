@@ -102,6 +102,8 @@ resource "aws_lambda_function" "api" {
       GAME_SERVERS      = local.game_servers_json
       TABLE_NAME        = aws_dynamodb_table.main.name
       GAME_EVENTS_TOKEN = random_password.game_events_token.result
+      # The bot's token, for the leaderboard
+      DISCORD_BOT_TOKEN_PARAMETER = aws_ssm_parameter.discord_bot_token.name
     }
   }
 

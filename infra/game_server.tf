@@ -63,6 +63,8 @@ locals {
     # Discord: commands in this category act on this server; this role wakes it
     discordCategoryId = try(s.discord.categoryId, "")
     wakeRoleId        = try(s.discord.wakeRoleId, "")
+    # Where the bot keeps this server's leaderboard
+    leaderboardChannelId = try(s.discord.leaderboardChannelId, "")
     # Where admin commands for it go
     commandQueueUrl = aws_sqs_queue.game_server_commands[slug].url
   }])
