@@ -706,6 +706,20 @@ def wait_for(check, seconds=10):
     return check()
 
 
+def send_until(command, check, tries=4):
+    """Sends a console command until `check` holds. Adding a name to a list
+    makes Minecraft look the account up with Mojang, which sometimes answers
+    with an error page (seen right after a new server starts); Minecraft then
+    says the player doesn't exist. So it's tried again, 20 s apart."""
+    for attempt in range(tries):
+        if attempt:
+            time.sleep(20)
+        console(command)
+        if wait_for(check, 15):
+            return True
+    return False
+
+
 def start_sleep(reply):
     """/sleep: the same sleep as when idle, in its own unit, since this agent
     is stopped on the way. It edits the admin's reply itself when done."""
@@ -751,8 +765,7 @@ def set_op(player, on):
     if is_op() == on:
         state = "was already" if on else "wasn't"
         return f"**{player}** {state} an operator on {LABEL}."
-    console(("op " if on else "deop ") + player)
-    if not wait_for(lambda: is_op() == on):
+    if not send_until(("op " if on else "deop ") + player, lambda: is_op() == on):
         state = "isn't an operator yet" if on else "is still an operator"
         return f"⚠️ Sent to {LABEL}, but {player} {state}."
     if not on:
@@ -774,8 +787,7 @@ def set_ban(player, on):
         state = "was already" if on else "wasn't"
         return f"**{player}** {state} banned from {LABEL}."
     was_on = any(n.lower() == lower for n in ONLINE)
-    console(("ban " if on else "pardon ") + player)
-    if not wait_for(lambda: banned() == on):
+    if not send_until(("ban " if on else "pardon ") + player, lambda: banned() == on):
         state = "isn't banned yet" if on else "is still banned"
         return f"⚠️ Sent to {LABEL}, but {player} {state}."
     if not on:
@@ -800,8 +812,9 @@ def run_command(message):
     if command == "whitelist-add":
         if listed():
             return f"**{player}** was already on {LABEL}'s whitelist."
-        console(f"whitelist add {player}")
-        return f"✅ **{player}** is on {LABEL}'s whitelist." if wait_for(listed) else f"⚠️ Sent to {LABEL}, but {player} isn't on its whitelist yet."
+        if send_until(f"whitelist add {player}", listed):
+            return f"✅ **{player}** is on {LABEL}'s whitelist."
+        return f"⚠️ {LABEL} couldn't add {player}: check the spelling, or try again later."
     if command == "whitelist-remove":
         if not listed():
             return f"**{player}** wasn't on {LABEL}'s whitelist."
