@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   ssmSend: vi.fn(),
   listOnline: vi.fn(),
   listSessions: vi.fn(),
+  listDeaths: vi.fn(),
   sqsSend: vi.fn(),
   s3Send: vi.fn(),
 }));
@@ -30,7 +31,11 @@ vi.mock('@aws-sdk/client-s3', () => ({
   },
 }));
 
-vi.mock('../src/sessions/store', () => ({ listOnline: mocks.listOnline, listSessions: mocks.listSessions }));
+vi.mock('../src/sessions/store', () => ({
+  listOnline: mocks.listOnline,
+  listSessions: mocks.listSessions,
+  listDeaths: mocks.listDeaths,
+}));
 
 vi.mock('@aws-sdk/client-ssm', () => ({
   SSMClient: class {
@@ -117,6 +122,7 @@ beforeEach(() => {
   mocks.findServer.mockReset();
   mocks.lambdaSend.mockReset().mockResolvedValue({});
   mocks.ssmSend.mockReset().mockResolvedValue({});
+  mocks.listDeaths.mockReset().mockResolvedValue([]);
   wakeConfig.replyParameter = '';
   wakeConfig.githubToken = 'gh-token';
   adminConfig.channelId = 'admin-channel';
@@ -298,6 +304,32 @@ describe('admin commands', () => {
     );
     const { edit } = await run(admin('list'));
     expect(edit!.content).toBe(`**Classic**: Steve (since <t:${Date.parse("2026-12-25T10:00:00Z") / 1000}:R>)\n**Creative**: nobody on.`);
+  });
+
+  it('/check adds distance and deaths once recorded', async () => {
+    mocks.listOnline.mockResolvedValue([]);
+    mocks.listSessions.mockImplementation(async (id: string) =>
+      id === 'java-1.5.2'
+        ? [
+            { player: 'Steve', start: '2026-12-20T10:00:00Z', end: '2026-12-20T11:00:00Z', seconds: 3600 },
+            { player: 'Steve', start: '2026-12-28T10:00:00Z', end: '2026-12-28T11:00:00Z', seconds: 3600, blocks: 2400 },
+            { player: 'Steve', start: '2026-12-29T10:00:00Z', end: '2026-12-29T10:30:00Z', seconds: 1800, blocks: 850 },
+          ]
+        : [],
+    );
+    mocks.listDeaths.mockImplementation(async (id: string) =>
+      id === 'java-1.5.2'
+        ? [
+            { player: 'steve', at: '2026-12-28T10:10:00Z', cause: 'was slain by Zombie' },
+            { player: 'Alex', at: '2026-12-28T10:11:00Z', cause: 'drowned' },
+          ]
+        : [],
+    );
+    const { edit } = await run(admin('check', 'Steve'));
+    expect(edit!.content).toContain(
+      `Travelled 3.3 km, died 1 time (since <t:${Date.parse('2026-12-28T10:00:00Z') / 1000}:R>).`,
+    );
+    expect(edit!.content).toContain('**Creative**: never played here.');
   });
 
   it('/check finds the last session and the total, ignoring case', async () => {

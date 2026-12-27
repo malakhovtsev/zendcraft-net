@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   online: [] as { player: string; since: string }[],
   closeSession: vi.fn(),
   markOnline: vi.fn(),
+  recordDeath: vi.fn(),
 }));
 
 vi.mock('../src/config', () => ({
@@ -17,6 +18,7 @@ vi.mock('../src/sessions/store', () => ({
   listOnline: async () => mocks.online,
   closeSession: mocks.closeSession,
   markOnline: mocks.markOnline,
+  recordDeath: mocks.recordDeath,
 }));
 
 const { default: app } = await import('../src/app');
@@ -50,6 +52,40 @@ describe('POST /api/game-events', () => {
     expect((await post({ server: 'other', events: [] })).status).toBe(400);
     const bad = { type: 'join', player: 'no spaces allowed', at: '2025-01-01T00:00:00Z' };
     expect((await post({ server: 'java-1.5.2', events: [bad] })).status).toBe(400);
+  });
+
+  it('records deaths, and distance on leave and stop', async () => {
+    mocks.online = [
+      { player: 'Alex', since: '2025-01-01T00:00:00Z' },
+      { player: 'Steve', since: '2025-01-01T00:00:00Z' },
+    ];
+    const at = '2025-01-01T01:00:00Z';
+    const res = await post({
+      server: 'java-1.5.2',
+      events: [
+        { type: 'death', player: 'Alex', at, cause: 'was slain by Zombie' },
+        { type: 'leave', player: 'Alex', at, reason: 'disconnect.quitting', blocks: 1234 },
+        { type: 'stop', at: '2025-01-01T02:00:00Z', blocks: { Steve: 99 } },
+      ],
+    });
+    expect(res.status).toBe(200);
+    expect(mocks.recordDeath).toHaveBeenCalledWith('java-1.5.2', { player: 'Alex', at, cause: 'was slain by Zombie' });
+    expect(mocks.closeSession).toHaveBeenCalledWith('java-1.5.2', expect.objectContaining({ player: 'Alex', blocks: 1234 }));
+    expect(mocks.closeSession).toHaveBeenCalledWith('java-1.5.2', expect.objectContaining({ player: 'Steve', blocks: 99 }));
+  });
+
+  it('rejects bad distances and deaths', async () => {
+    const at = '2025-01-01T01:00:00Z';
+    for (const e of [
+      { type: 'leave', player: 'Alex', at, blocks: -1 },
+      { type: 'leave', player: 'Alex', at, blocks: 1.5 },
+      { type: 'stop', at, blocks: { 'not a name': 5 } },
+      { type: 'stop', at, blocks: [5] },
+      { type: 'death', player: 'Alex', at },
+      { type: 'death', player: 'Alex', at, cause: 'x'.repeat(201) },
+    ]) {
+      expect((await post({ server: 'java-1.5.2', events: [e] })).status).toBe(400);
+    }
   });
 
   it('takes events from every configured server', async () => {

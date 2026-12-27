@@ -8,11 +8,12 @@ import {
   TransactWriteCommand,
 } from '@aws-sdk/lib-dynamodb';
 import { sessions as config } from '../config';
-import { OnlinePlayer, Session } from './types';
+import { Death, OnlinePlayer, Session } from './types';
 
 // One table, keyed per game server:
 //   pk SERVER#java-1.5.2   sk ONLINE#<player>                  who's on now
 //   pk SERVER#java-1.5.2   sk SESSION#<start>#<player>         finished sessions
+//   pk SERVER#java-1.5.2   sk DEATH#<at>#<player>              deaths (since 2026-12)
 // A session's key is its start time and player, so writing it twice (a
 // replayed event, a re-run import) changes nothing.
 
@@ -47,6 +48,15 @@ export async function listOnline(server: string): Promise<OnlinePlayer[]> {
 
 export async function listSessions(server: string): Promise<Session[]> {
   return (await queryAll(server, 'SESSION#')).map(({ pk: _pk, sk: _sk, ...s }) => s as unknown as Session);
+}
+
+export async function listDeaths(server: string): Promise<Death[]> {
+  return (await queryAll(server, 'DEATH#')).map((i) => ({ player: i.player, at: i.at, cause: i.cause }) as Death);
+}
+
+// Keyed by time and player, so a replayed event writes the same item.
+export async function recordDeath(server: string, d: Death) {
+  await db.send(new PutCommand({ TableName: config.table, Item: { pk: pk(server), sk: `DEATH#${d.at}#${d.player}`, ...d } }));
 }
 
 export async function markOnline(server: string, player: string, since: string) {

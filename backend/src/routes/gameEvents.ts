@@ -21,14 +21,25 @@ function authorized(token: string | undefined): boolean {
   return timingSafeEqual(digest(token), digest(sessions.eventsToken));
 }
 
+// A distance in blocks: a whole number, and no more than anyone could travel.
+const validBlocks = (b: unknown) => Number.isInteger(b) && (b as number) >= 0 && (b as number) <= 10_000_000;
+const shortText = (t: unknown) => typeof t === 'string' && t.length <= 200;
+
 function validEvent(e: unknown): e is GameEvent {
   if (typeof e !== 'object' || e === null) return false;
-  const { type, player, at, reason } = e as Record<string, unknown>;
+  const { type, player, at, reason, blocks, cause } = e as Record<string, unknown>;
   if (typeof at !== 'string' || Number.isNaN(Date.parse(at))) return false;
-  if (type === 'stop') return true;
-  if (type !== 'join' && type !== 'leave') return false;
+  if (type === 'stop') {
+    if (blocks === undefined) return true;
+    if (typeof blocks !== 'object' || blocks === null || Array.isArray(blocks)) return false;
+    const entries = Object.entries(blocks);
+    return entries.length <= 100 && entries.every(([name, b]) => PLAYER.test(name) && validBlocks(b));
+  }
+  if (type !== 'join' && type !== 'leave' && type !== 'death') return false;
   if (typeof player !== 'string' || !PLAYER.test(player)) return false;
-  return reason === undefined || (typeof reason === 'string' && reason.length <= 200);
+  if (type === 'death') return shortText(cause);
+  if (type === 'join') return true;
+  return (reason === undefined || shortText(reason)) && (blocks === undefined || validBlocks(blocks));
 }
 
 const router = Router();
@@ -39,7 +50,7 @@ router.post('/game-events', express.json({ limit: '64kb' }), async (req, res) =>
   const { server, events } = req.body ?? {};
   if (!SERVERS.has(server)) return res.status(400).json({ error: 'unknown server' });
   if (!Array.isArray(events) || events.length > MAX_EVENTS || !events.every(validEvent)) {
-    return res.status(400).json({ error: `events must be up to ${MAX_EVENTS} join, leave or stop events` });
+    return res.status(400).json({ error: `events must be up to ${MAX_EVENTS} join, leave, death or stop events` });
   }
 
   await applyEvents(server, events);
