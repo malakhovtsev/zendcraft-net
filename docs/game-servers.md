@@ -18,3 +18,7 @@ See [AGENTS.md](../AGENTS.md) for the rules (the 32 KiB user-data limit, never d
 ## Server software and mods
 
 The backup holds the whole server folder, not just the world, so a server's jar, mod loader and mods come back with it on every wake; nothing is downloaded per wake. Creative runs Fabric with server-side WorldEdit (players join with plain 1.17.1); how it was installed and the versions are in its `history` in `servers.json`. To change a server's software, change its folder on a running server and let the next backup carry it.
+
+## Rolling back
+
+Every backup (each sleep, and nightly while a server runs) is a version of `<id>/world.tar.gz`; the bucket keeps the 10 newest earlier versions, and older ones for 90 days. Game servers can upload but never delete, so a compromised server can't erase the history. `/rollback` in the admin channel lists them and restores one while the server sleeps (see [Discord bot](discord-bot.md)); the next `/wake-up` starts from it, and the map redraws from it.
