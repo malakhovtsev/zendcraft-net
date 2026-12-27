@@ -13,9 +13,10 @@ Everything a server does for itself (restore, backups, sleep, play events, stats
 ## Adding a server
 
 1. Add an entry to [`game-server/servers.json`](../game-server/servers.json): machine type and location, port, address, Java package, memory, idle time, Discord category and wake role, and `"map": true` for a world map.
-2. Add its page to [`frontend/src/config/servers.ts`](../frontend/src/config/servers.ts).
-3. `terraform apply` in [`infra/`](../infra/) (its AWS key, backups, command queue, bot config), then `npm run discord:register` in `backend/` for the server choices in admin commands.
-4. Upload a world to `<id>/world.tar.gz` in the backups bucket if it has one, and wake it.
+2. In Namecheap (Advanced DNS), add an **A + Dynamic DNS Record** for its `dnsHost` (any IP, 1 min TTL) before anyone tries the address: the server only updates an existing record, and a lookup before it exists is cached as "no such name" for an hour.
+3. Add its page to [`frontend/src/config/servers.ts`](../frontend/src/config/servers.ts).
+4. `terraform apply` in [`infra/`](../infra/) (its AWS key, backups, command queue, bot config), then `npm run discord:register` in `backend/` for the server choices in admin commands.
+5. Upload a world to `<id>/world.tar.gz` in the backups bucket if it has one, and wake it.
 
 See [AGENTS.md](../AGENTS.md) for the rules (the 32 KiB user-data limit, never deleting an unverified backup).
 
