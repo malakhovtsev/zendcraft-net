@@ -94,11 +94,12 @@ function leaders(rows: Row[], columns: Column[]) {
   ];
 }
 
-function board(label: string, rows: Row[], columns: Column[], note: string, now: Date) {
+function board(label: string, rows: Row[], columns: Column[], notes: string[], now: Date) {
   const lines = [`## 🏆 ${label} leaderboard`];
   if (!rows.length) lines.push('Nobody has played yet.');
   else lines.push(...table(rows, columns), ...leaders(rows, columns));
-  lines.push(`-# ${note}Updated <t:${Math.floor(now.getTime() / 1000)}:R>.`);
+  // One small line each, so they don't run together.
+  for (const note of [...notes, `Updated <t:${Math.floor(now.getTime() / 1000)}:R>`]) lines.push(`-# ${note}`);
   return lines.join('\n');
 }
 
@@ -119,7 +120,7 @@ export function leaderboardText(
         values: { seconds, blocks, deaths, mobKills, placed },
       }))
       .sort(byTime);
-    return board(label, rows, [TIME, DISTANCE, DEATHS, KILLS, PLACED], "Minecraft's own stats, all time. ", now);
+    return board(label, rows, [TIME, DISTANCE, DEATHS, KILLS, PLACED], ["Minecraft's own stats, all time"], now);
   }
   // Otherwise (1.5.2) what the agent records: sessions, and since 2026-12
   // distance and deaths.
@@ -140,11 +141,11 @@ export function leaderboardText(
     .sort(byTime);
   const since = earliest(sessions.map((s) => s.start));
   const statsSince = earliest([...tracked.map((s) => s.start), ...deaths.map((d) => d.at)]);
-  const note =
-    (since ? `Time played since ${day(since)}` : '') +
-    (statsSince ? `; distance and deaths since ${day(statsSince)}` : '; distance and deaths from the next session') +
-    '. ';
-  return board(label, rows, [TIME, DISTANCE, DEATHS], note, now);
+  const notes = [
+    ...(since ? [`Time played since ${day(since)}`] : []),
+    statsSince ? `Distance and deaths since ${day(statsSince)}` : 'Distance and deaths count from the next session',
+  ];
+  return board(label, rows, [TIME, DISTANCE, DEATHS], notes, now);
 }
 
 const ssm = new SSMClient({});

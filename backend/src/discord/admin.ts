@@ -73,6 +73,27 @@ export function adminCommands(servers: { slug: string; label: string }[]) {
       options: [nameOption, server],
     },
     {
+      name: 'ban',
+      description: 'Admins: ban a player from a server (kicks them if on)',
+      type: 1,
+      default_member_permissions: ADMINISTRATOR,
+      options: [nameOption, server],
+    },
+    {
+      name: 'unban',
+      description: 'Admins: lift a ban',
+      type: 1,
+      default_member_permissions: ADMINISTRATOR,
+      options: [nameOption, server],
+    },
+    {
+      name: 'players',
+      description: "Admins: everyone a server knows: whitelisted, op, banned, last seen",
+      type: 1,
+      default_member_permissions: ADMINISTRATOR,
+      options: [{ ...server, required: true }],
+    },
+    {
       name: 'op',
       description: 'Admins: make a player an operator (weather, time, gamemode, teleport...)',
       type: 1,
@@ -106,9 +127,9 @@ export function adminCommands(servers: { slug: string; label: string }[]) {
   ];
 }
 
-const ADMIN_NAMES = ['list', 'check', 'whitelist', 'kick', 'op', 'deop', 'sleep', 'restart'];
+const ADMIN_NAMES = ['list', 'check', 'players', 'whitelist', 'kick', 'ban', 'unban', 'op', 'deop', 'sleep', 'restart'];
 // Commands that act on one server, so need one picked when there are several
-const ON_A_SERVER = ['whitelist', 'kick', 'op', 'deop', 'sleep', 'restart'];
+const ON_A_SERVER = ['players', 'whitelist', 'kick', 'ban', 'unban', 'op', 'deop', 'sleep', 'restart'];
 export const isAdminCommand = (name?: string) => ADMIN_NAMES.includes(name ?? '');
 
 // The names Minecraft allows; anything else can't be a player.
@@ -148,7 +169,7 @@ export function pickedServer(interaction: AdminInteraction): GameServerConfig | 
 export function adminProblem(interaction: AdminInteraction): string | null {
   const command = interaction.data?.name;
   const { sub } = optionsOf(interaction);
-  const needsName = ['check', 'kick', 'op', 'deop'].includes(command ?? '') || sub === 'add' || sub === 'remove';
+  const needsName = ['check', 'kick', 'ban', 'unban', 'op', 'deop'].includes(command ?? '') || sub === 'add' || sub === 'remove';
   if (needsName && !validName(option(interaction, 'nickname'))) {
     return "That isn't a Minecraft nickname: up to 16 letters, digits and underscores.";
   }
@@ -192,6 +213,69 @@ async function listOne(server: GameServerConfig) {
   const online = (await store.listOnline(server.id)).sort((a, b) => a.since.localeCompare(b.since));
   if (!online.length) return `**${server.label}**: nobody on.`;
   return `**${server.label}**: ${online.map((p) => `${p.player} (since ${time(p.since)})`).join(', ')}`;
+}
+
+// --- /players: everyone a server knows, in one table ---
+
+// "5 min ago", "3 h ago", "12 d ago": plain text, since a code block shows
+// Discord's timestamps as raw tags.
+export function ago(iso: string, now = Date.now()) {
+  const minutes = Math.max(0, Math.round((now - Date.parse(iso)) / 60_000));
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 48 * 60) return `${Math.round(minutes / 60)} h ago`;
+  return `${Math.round(minutes / 1440)} d ago`;
+}
+
+const PLAYERS_SHOWN = 40; // a Discord message holds 2,000 characters
+
+export function playersTable(
+  label: string,
+  lists: PlayerLists | null,
+  sessions: Session[],
+  online: { player: string }[],
+  now = Date.now(),
+) {
+  const rows = new Map<string, { name: string; wl: boolean; op: boolean; ban: boolean; seen?: string; on: boolean }>();
+  const row = (name: string) => {
+    const key = name.toLowerCase();
+    if (!rows.has(key)) rows.set(key, { name, wl: false, op: false, ban: false, on: false });
+    return rows.get(key)!;
+  };
+  for (const n of lists?.whitelist ?? []) row(n).wl = true;
+  for (const n of lists?.ops ?? []) row(n).op = true;
+  for (const n of lists?.banned ?? []) row(n).ban = true;
+  for (const s of sessions) {
+    const r = row(s.player);
+    if (!r.seen || s.end > r.seen) r.seen = s.end;
+  }
+  for (const p of online) row(p.player).on = true;
+  if (!rows.size) return `**${label}** doesn't know any players yet.`;
+
+  // On now first, then by last seen, then never seen, by name.
+  const sorted = [...rows.values()].sort(
+    (a, b) => Number(b.on) - Number(a.on) || (b.seen ?? '').localeCompare(a.seen ?? '') || a.name.localeCompare(b.name),
+  );
+  const shown = sorted.slice(0, PLAYERS_SHOWN);
+  const width = Math.max(6, ...shown.map((r) => r.name.length));
+  const mark = (b: boolean) => (b ? '✓' : '·');
+  const lines = [
+    `${'Player'.padEnd(width)} WL Op Ban Last seen`,
+    ...shown.map(
+      (r) => `${r.name.padEnd(width)} ${mark(r.wl)}  ${mark(r.op)}  ${mark(r.ban)}  ${r.on ? 'on now' : r.seen ? ago(r.seen, now) : 'never'}`,
+    ),
+  ];
+  const more = sorted.length > shown.length ? `\n…and ${sorted.length - shown.length} more.` : '';
+  const asOf = lists ? `Lists as of ${time(lists.at)}.` : 'No whitelist, ops or bans saved yet; they are saved each time it wakes.';
+  return `**${label}**: ${sorted.length} player${sorted.length === 1 ? '' : 's'}\n\`\`\`\n${lines.join('\n')}\n\`\`\`${more}\n-# ${asOf}`;
+}
+
+export async function players(server: GameServerConfig) {
+  const [lists, sessions, online] = await Promise.all([
+    playerLists(server).catch(() => null),
+    store.listSessions(server.id),
+    store.listOnline(server.id),
+  ]);
+  return playersTable(server.label, lists, sessions, online);
 }
 
 export async function list() {
@@ -287,6 +371,8 @@ export async function runOnServer(interaction: AdminInteraction): Promise<AdminR
       'whitelist-add': 'gets added',
       'whitelist-remove': 'comes off the whitelist',
       op: 'becomes an operator',
+      ban: 'gets banned',
+      unban: 'gets unbanned',
       deop: 'stops being an operator',
     }[command];
     return { content: `😴 **${server.label}** ${now}; **${player}** ${verb} when it next wakes.` };

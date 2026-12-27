@@ -72,7 +72,9 @@ describe('leaderboardText', () => {
         'Distance    Steve  2.5 km',
         'Deaths      Steve       2',
         '```',
-        `-# Time played since <t:${t('2025-07-11T00:00:00Z')}:D>; distance and deaths since <t:${t('2026-12-28T00:00:00Z')}:D>. Updated <t:${t('2026-12-30T00:00:00Z')}:R>.`,
+        `-# Time played since <t:${t('2025-07-11T00:00:00Z')}:D>`,
+        `-# Distance and deaths since <t:${t('2026-12-28T00:00:00Z')}:D>`,
+        `-# Updated <t:${t('2026-12-30T00:00:00Z')}:R>`,
       ].join('\n'),
     );
   });
@@ -104,7 +106,8 @@ describe('leaderboardText', () => {
         'Mobs killed   Alex       96',
         'Blocks placed Alex   25,859',
         '```',
-        `-# Minecraft's own stats, all time. Updated <t:${t('2026-12-30T00:00:00Z')}:R>.`,
+        "-# Minecraft's own stats, all time",
+        `-# Updated <t:${t('2026-12-30T00:00:00Z')}:R>`,
       ].join('\n'),
     );
   });
@@ -112,7 +115,7 @@ describe('leaderboardText', () => {
   it('before any recording: zeros, and says when the rest starts', () => {
     const text = leaderboardText('Classic', [s('Steve', '2025-07-11T00:00:00Z', 3600)], [], [], now);
     expect(text).toContain('🥇 Steve    1h  0    0');
-    expect(text).toContain('distance and deaths from the next session');
+    expect(text).toContain('-# Distance and deaths count from the next session');
     expect(text).not.toContain('Deaths      ');
   });
 
