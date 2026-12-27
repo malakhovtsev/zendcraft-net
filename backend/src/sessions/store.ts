@@ -134,8 +134,10 @@ export interface PanelRecord {
   wokeAt?: string;
 }
 
-// Sets the given fields and returns the whole record.
-export async function updatePanel(server: string, change: PanelRecord): Promise<PanelRecord> {
+// Sets the given fields and returns the whole record; with `unlessWaking`,
+// returns null instead (changing nothing) if it says waking: checked and
+// written in one step, so a press in between can't be undone.
+export async function updatePanel(server: string, change: PanelRecord, unlessWaking = false): Promise<PanelRecord | null> {
   const entries = Object.entries(change).filter(([, v]) => v !== undefined);
   if (!entries.length) {
     const r = await db.send(
@@ -147,15 +149,27 @@ export async function updatePanel(server: string, change: PanelRecord): Promise<
     );
     return (r.Items?.[0] as PanelRecord) ?? {};
   }
-  const r = await db.send(
-    new UpdateCommand({
-      TableName: config.table,
-      Key: { pk: pk(server), sk: 'PANEL' },
-      UpdateExpression: 'SET ' + entries.map(([k]) => `#${k} = :${k}`).join(', '),
-      ExpressionAttributeNames: Object.fromEntries(entries.map(([k]) => [`#${k}`, k])),
-      ExpressionAttributeValues: Object.fromEntries(entries.map(([k, v]) => [`:${k}`, v])),
-      ReturnValues: 'ALL_NEW',
-    }),
-  );
-  return (r.Attributes as PanelRecord) ?? {};
+  const names = Object.fromEntries(entries.map(([k]) => [`#${k}`, k]));
+  const values: Record<string, unknown> = Object.fromEntries(entries.map(([k, v]) => [`:${k}`, v]));
+  if (unlessWaking) {
+    names['#st'] = 'state';
+    values[':waking'] = 'waking';
+  }
+  try {
+    const r = await db.send(
+      new UpdateCommand({
+        TableName: config.table,
+        Key: { pk: pk(server), sk: 'PANEL' },
+        UpdateExpression: 'SET ' + entries.map(([k]) => `#${k} = :${k}`).join(', '),
+        ...(unlessWaking && { ConditionExpression: 'attribute_not_exists(#st) OR #st <> :waking' }),
+        ExpressionAttributeNames: names,
+        ExpressionAttributeValues: values,
+        ReturnValues: 'ALL_NEW',
+      }),
+    );
+    return (r.Attributes as PanelRecord) ?? {};
+  } catch (err) {
+    if (unlessWaking && (err as Error).name === 'ConditionalCheckFailedException') return null;
+    throw err;
+  }
 }

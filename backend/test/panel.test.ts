@@ -44,13 +44,21 @@ describe('status message', () => {
 });
 
 describe('updating the status message', () => {
+  it('only a stop is held back by a pending wake', async () => {
+    mocks.updatePanel.mockReset().mockResolvedValue({ state: 'up', messageId: 'm' });
+    mocks.listOnline.mockResolvedValue([]);
+    mocks.discord.mockReset().mockResolvedValue(null);
+    await updatePanel({ ...(server as object), id: 'java-creative', panelChannelId: 'chan' } as never, { state: 'up' });
+    expect(mocks.updatePanel).toHaveBeenCalledWith('java-creative', { state: 'up' }, false);
+  });
+
   const configured = { ...(server as object), id: 'java-creative', panelChannelId: 'chan' } as never;
 
   it("a stop doesn't undo a wake that's on its way (pressed during a sleep)", async () => {
-    mocks.updatePanel.mockReset().mockResolvedValue({ state: 'waking', messageId: 'm' });
+    mocks.updatePanel.mockReset().mockResolvedValue(null); // the store found it waking
     mocks.discord.mockReset();
     await updatePanel(configured, { state: 'asleep' });
-    expect(mocks.updatePanel).toHaveBeenCalledTimes(1); // only read
+    expect(mocks.updatePanel).toHaveBeenCalledWith('java-creative', { state: 'asleep' }, true);
     expect(mocks.discord).not.toHaveBeenCalled();
   });
 
@@ -59,7 +67,7 @@ describe('updating the status message', () => {
     mocks.listOnline.mockResolvedValue([]);
     mocks.discord.mockReset().mockResolvedValue(null);
     await updatePanel(configured, { state: 'asleep' });
-    expect(mocks.updatePanel).toHaveBeenLastCalledWith('java-creative', { state: 'asleep' });
+    expect(mocks.updatePanel).toHaveBeenLastCalledWith('java-creative', { state: 'asleep' }, true);
     expect(mocks.discord).toHaveBeenCalledWith('/channels/chan/messages/m', expect.objectContaining({ method: 'PATCH' }));
   });
 });
