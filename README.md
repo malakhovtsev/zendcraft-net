@@ -7,7 +7,7 @@
 **ZendCraft** is a private Minecraft server community designed for whitelisted friends. This repository contains the web portal that provides real-time server status, connection instructions, and community links for our different game modes.
 
 * **Nostalgia Server:** Classic Java 1.5.2 support (Ubuntu on Hetzner).
-* **Java Edition:** Creative Mode, the old city world on Java 1.17.1 (Ubuntu on Hetzner, US East).
+* **Java Edition:** Creative Mode, the old city world on Java 1.17.1 (Ubuntu on Hetzner, Germany).
 * **Java Edition:** Modern Survival, a new world on the newest version (Ubuntu on Hetzner, Germany).
 * **Bedrock Edition:** Survival on a Minecraft Realm.
 
