@@ -25,7 +25,8 @@
     "memory": { "min": "1G", "max": "3G" },
     "idleSeconds": 1800,
     "discord": { "categoryId": "1378934485609086986", "wakeRoleId": "1378934864937750598",
-      "leaderboardChannelId": "1586663718178259047" },
+      "leaderboardChannelId": "1586663718178259047",
+      "panelChannelId": "1586650961223491605" },
     "history": "The city world (Gorod), last played 2022-06-14 on Forge 37.1.1 for 1.17.1 with WorldEdit 7.2.7, CMDCam 1.5.0 and CreativeCore 2.0.0 (none add blocks). Ran on plain 1.17.1 from 2026-12-25; since 2026-12-27 on Fabric Loader 0.20.1 (launcher 2.0.1, sha256 d753eb24224ecea78815068a4f5685c0fe978f25329ee3dd82c94a56dd27c79e) with Fabric API 0.46.1+1.17 and WorldEdit 7.2.7 (worldedit-mod-7.2.7.jar from Modrinth, SHA-512 checked), server-side only, so players join with plain 1.17.1. These live in the world backup: minecraft_server.jar is the Fabric launcher, vanilla-1.17.1.jar the server it starts, mods/ the mods. The original archive is kept as java-creative/original/Gorod_ready_v1.rar in the backups bucket."
   }
 }
