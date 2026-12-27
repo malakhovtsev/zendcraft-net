@@ -32,9 +32,7 @@ async function publishedVersion(server: GameServerConfig): Promise<string | unde
 // The channel sits in the server's category, so the message doesn't name it.
 // Words and colours as on the site: green online, orange off, red broken.
 export function panelMessage(server: GameServerConfig, p: PanelRecord, online: number, version?: string) {
-  // Three blocks with a blank line between: the state, how to join (always
-  // there: people copy it while it's still waking up; a custom port's note
-  // right under it), then small notes.
+  // How to join is always there: people copy it while it's still waking up.
   const ip =
     `IP: \`${address(server)}\`` +
     (version ? ` · Java ${version}` : '') +
@@ -59,7 +57,9 @@ export function panelMessage(server: GameServerConfig, p: PanelRecord, online: n
       state = '🟠 **Sleeping**';
       if (by) notes.push(`Last woken by ${by}`);
   }
-  const content = [state, ip, ...(notes.length ? [notes.map((n) => `-# ${n}`).join('\n')] : [])].join('\n\n');
+  // Two blocks: the state with its note (who woke it...) right under it,
+  // then how to join with the port's note.
+  const content = [state + notes.map((n) => `\n-# ${n}`).join(''), ip].join('\n\n');
   // While it's up there's nothing to press; while waking, greyed out. A wake
   // that fails (or is cancelled) reports wake-failed, which brings it back,
   // and /wake-up still works.
