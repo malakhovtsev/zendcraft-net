@@ -8,12 +8,14 @@ aren't obvious from the code and have bitten before.
 - **`game-server/servers.json` is the source of truth** for every game server.
   The wake workflow, `render-user-data.py`, Terraform and the Discord bot all
   read it. Adding a server starts there (plus `frontend/src/config/servers.ts`).
-- **Hetzner user data is capped at 32 KiB.** `render-user-data.py` embeds the
-  agent (`game-server/zendcraft.py`) and the systemd units, gzipped. It refuses
-  to render anything over the limit, and the CI job "Every server's user data
-  fits" checks every server on each PR. If it gets close, don't strip
-  features: move the agent out of the user data (e.g. fetch it at a pinned
-  commit with a checksum) instead.
+- **Hetzner user data is capped at 32 KiB.** `render-user-data.py` embeds only
+  the systemd units and small files, gzipped (about 6 KB); the agent
+  (`game-server/zendcraft.py`) is downloaded by the server from GitHub at the
+  wake's commit and checked against a SHA-256 baked into the user data. If the
+  download or check fails, the server deletes itself before restoring
+  anything. Keep the agent out of the user data, and keep that fallback: a
+  server without its agent can't delete itself and would bill forever. CI's
+  "Every server's user data fits" still checks the size on each PR.
 - **Machines are disposable.** They are created on wake and delete themselves
   after backing up. Never store anything only on a game server; the world lives
   in S3 (`<id>/world.tar.gz`, versioned).
