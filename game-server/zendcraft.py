@@ -131,6 +131,83 @@ def check_archive(data):
         raise RuntimeError("archive has no world/level.dat")
 
 
+# --- crashes -------------------------------------------------------------------
+
+CRASH_DIR = SERVER_DIR / "crash-reports"
+# systemd's reason when Minecraft died without a crash report of its own
+STOP_REASONS = {"oom-kill": "out of memory", "exit-code": "an error", "signal": "killed", "core-dump": "Java crashed"}
+
+
+def crash_summary(text):
+    """A crash report's description and the first lines of its error."""
+    lines = text.splitlines()
+    at = next((n for n, line in enumerate(lines) if line.startswith("Description:")), None)
+    if at is None:
+        return "", []
+    trace = []
+    for line in lines[at + 1 :]:
+        if not line.strip():
+            if trace:
+                break
+            continue
+        trace.append(line.strip()[:160].replace("`", "'"))
+        if len(trace) == 4:
+            break
+    return lines[at].split(":", 1)[1].strip()[:160], trace
+
+
+def minecraft_restarts():
+    """How often systemd has restarted Minecraft since boot, and why it last
+    died (from the unit's journal)."""
+    count = subprocess.run(
+        ["systemctl", "show", "minecraft.service", "-p", "NRestarts", "--value"], capture_output=True, text=True
+    ).stdout.strip()
+    journal = subprocess.run(
+        ["journalctl", "-u", "minecraft.service", "-n", "50", "-o", "cat", "--no-pager"], capture_output=True, text=True
+    ).stdout
+    reasons = re.findall(r"Failed with result '([\w-]+)'", journal)
+    return int(count or 0), (reasons[-1] if reasons else "")
+
+
+class CrashWatch:
+    """Tells the admins when Minecraft crashes: the key lines of a crash
+    report, or why systemd had to restart it. Stops on purpose (sleep,
+    /restart) count as neither."""
+
+    def __init__(self):
+        self.started = time.time()
+        self.seen = set()
+        self.restarts = None
+        self.last_report = 0.0
+
+    def check(self):
+        for report in sorted(CRASH_DIR.glob("crash-*.txt")) if CRASH_DIR.is_dir() else []:
+            if report.name in self.seen or report.stat().st_mtime < self.started:
+                continue  # old ones came with the backup
+            self.seen.add(report.name)
+            description, trace = crash_summary(report.read_text(errors="replace"))
+            message = f"⚠️ **{LABEL} crashed:** {description or 'see its crash report'}"
+            if trace:
+                message += "\n```\n" + "\n".join(trace) + "\n```"
+            announce(message)
+            self.last_report = time.time()
+        count, reason = minecraft_restarts()
+        # A crash report already said it; the restart that follows needn't.
+        if self.restarts is not None and count > self.restarts and time.time() - self.last_report > 120:
+            announce(f"⚠️ **{LABEL}'s Minecraft stopped** ({STOP_REASONS.get(reason, reason or 'unknown')}) and restarted itself.")
+        self.restarts = count
+
+
+def crash_watch():
+    watch = CrashWatch()
+    while True:
+        try:
+            watch.check()
+        except Exception as e:  # noqa: BLE001 - next round
+            log(f"Checking for crashes failed: {e}")
+        time.sleep(30)
+
+
 # --- setup (/modern setup) ---------------------------------------------------
 
 # What's installed, in the server folder so it travels with the backup.
@@ -977,6 +1054,7 @@ def agent():
     outages; the site ignores events it has already seen. Also takes admin
     commands from Discord, in a thread of its own."""
     threading.Thread(target=command_listener, daemon=True).start()
+    threading.Thread(target=crash_watch, daemon=True).start()
     if not os.environ.get("GAME_EVENTS_TOKEN"):
         log("No GAME_EVENTS_TOKEN; not reporting play events")
         while True:  # stay up so systemd doesn't restart it in a loop

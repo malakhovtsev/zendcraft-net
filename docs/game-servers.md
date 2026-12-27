@@ -10,6 +10,8 @@ Each game server only exists while people play. Between sessions there is no mac
 
 Everything a server does for itself (restore, backups, sleep, play events, stats, admin commands) is one Python script, [`zendcraft.py`](../game-server/zendcraft.py). It isn't part of the user data (Hetzner caps that at 32 KiB): each new server downloads it from GitHub at the exact commit the wake ran from and checks it against a SHA-256 the user data carries, so a server runs exactly the reviewed code of that moment. If that fails, the server deletes itself before touching the world. A change to the agent reaches each server at its next wake.
 
+If Minecraft crashes, the agent posts it to the admin channel: a crash report's description and the first lines of its error, or, when Minecraft died without one (out of memory, Java itself) and systemd restarted it, why. Crash reports restored with the backup aren't reposted, and stops on purpose (sleep, `/restart`) count as neither.
+
 ## Adding a server
 
 1. Add an entry to [`game-server/servers.json`](../game-server/servers.json): machine type and location, port, address, Java package, memory, idle time, Discord category and wake role, and `"map": true` for a world map.
