@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   closeSession: vi.fn(),
   markOnline: vi.fn(),
   recordDeath: vi.fn(),
+  refreshLeaderboard: vi.fn(),
 }));
 
 vi.mock('../src/config', () => ({
@@ -14,6 +15,7 @@ vi.mock('../src/config', () => ({
   sessions: { table: 'test', eventsToken: 'secret-token' },
   gameServers: [{ id: 'java-1.5.2' }, { id: 'java-creative' }],
 }));
+vi.mock('../src/discord/leaderboard', () => ({ refreshLeaderboard: mocks.refreshLeaderboard }));
 vi.mock('../src/sessions/store', () => ({
   listOnline: async () => mocks.online,
   closeSession: mocks.closeSession,
@@ -72,6 +74,7 @@ describe('POST /api/game-events', () => {
     expect(mocks.recordDeath).toHaveBeenCalledWith('java-1.5.2', { player: 'Alex', at, cause: 'was slain by Zombie' });
     expect(mocks.closeSession).toHaveBeenCalledWith('java-1.5.2', expect.objectContaining({ player: 'Alex', blocks: 1234 }));
     expect(mocks.closeSession).toHaveBeenCalledWith('java-1.5.2', expect.objectContaining({ player: 'Steve', blocks: 99 }));
+    expect(mocks.refreshLeaderboard).toHaveBeenCalledWith(expect.objectContaining({ id: 'java-1.5.2' }));
   });
 
   it('rejects bad distances and deaths', async () => {
@@ -86,6 +89,16 @@ describe('POST /api/game-events', () => {
     ]) {
       expect((await post({ server: 'java-1.5.2', events: [e] })).status).toBe(400);
     }
+  });
+
+  it('leaves the leaderboard alone for joins, and still answers if it fails', async () => {
+    mocks.refreshLeaderboard.mockReset();
+    await post({ server: 'java-1.5.2', events: [{ type: 'join', player: 'Alex', at: '2025-01-01T00:00:00Z' }] });
+    expect(mocks.refreshLeaderboard).not.toHaveBeenCalled();
+    mocks.refreshLeaderboard.mockRejectedValue(new Error('Discord down'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await post({ server: 'java-1.5.2', events: [{ type: 'stop', at: '2025-01-01T02:00:00Z' }] });
+    expect(res.status).toBe(200);
   });
 
   it('takes events from every configured server', async () => {

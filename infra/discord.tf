@@ -182,3 +182,29 @@ resource "aws_lambda_permission" "discord_invoke_public" {
   principal                = "*"
   invoked_via_function_url = true
 }
+
+# The bot's own token, so it can post and edit the leaderboard without a
+# command. Terraform only creates the parameter; the token is put in by hand
+# (aws ssm put-parameter --overwrite), so it's never in Terraform's state.
+resource "aws_ssm_parameter" "discord_bot_token" {
+  name  = "/zendcraft/discord/bot-token"
+  type  = "SecureString"
+  value = "unset"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
+data "aws_iam_policy_document" "api_discord_bot_token" {
+  statement {
+    actions   = ["ssm:GetParameter"]
+    resources = [aws_ssm_parameter.discord_bot_token.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "api_discord_bot_token" {
+  name   = "discord-bot-token"
+  role   = aws_iam_role.api.id
+  policy = data.aws_iam_policy_document.api_discord_bot_token.json
+}
