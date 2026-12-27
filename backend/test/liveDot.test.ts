@@ -23,16 +23,22 @@ describe('live dot', () => {
 
   it('adds the dot when up and removes it when stopped', async () => {
     await setLiveDot(server, true);
-    expect(name).toBe('☕ Java Classic 🟢');
+    expect(name).toBe('☕ Java Classic 🟢 Live');
     await setLiveDot(server, false);
     expect(name).toBe('☕ Java Classic');
   });
 
   it("doesn't rename when the name is already right (rename limit)", async () => {
     await setLiveDot(server, false);
-    name = '☕ Java Classic 🟢';
+    name = '☕ Java Classic 🟢 Live';
     await setLiveDot(server, true);
     expect(renames()).toBe(0);
+  });
+
+  it('replaces the earlier plain dot', async () => {
+    name = '☕ Java Classic 🟢';
+    await setLiveDot(server, true);
+    expect(name).toBe('☕ Java Classic 🟢 Live');
   });
 
   it('does nothing for a server without a category', async () => {
