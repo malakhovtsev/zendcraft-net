@@ -15,24 +15,44 @@ export const WAKE_BUTTON = 'wake:'; // + slug
 const when = (iso: string) => `<t:${Math.floor(Date.parse(iso) / 1000)}:R>`;
 const idle = (s = 0) => (s % 3600 === 0 ? `${s / 3600} h` : `${Math.round(s / 60)} min`);
 
-export function panelMessage(server: GameServerConfig, p: PanelRecord, online: number) {
+// What players type in Multiplayer: the port only when it isn't Minecraft's.
+export const address = (s: GameServerConfig) => (s.port === 25565 ? s.host : `${s.host}:${s.port}`);
+
+// The version the server last published for the site (it reports its own).
+async function publishedVersion(server: GameServerConfig): Promise<string | undefined> {
+  try {
+    const res = await fetch(`https://zendcraft.net/info/${server.id}.json`, { signal: AbortSignal.timeout(2000) });
+    const v = res.ok ? ((await res.json()) as { version?: unknown }).version : undefined;
+    return typeof v === 'string' && /^[\w.+ -]{1,40}$/.test(v) ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function panelMessage(server: GameServerConfig, p: PanelRecord, online: number, version?: string) {
   const name = `**${server.label}**`;
+  // Always there: people copy it while it's still waking up.
+  const join =
+    (version ? `\nVersion: \`${version}\`` : '') +
+    `\nIP: \`${address(server)}\`` +
+    (server.port === 25565 ? '' : "\n-# Custom port for security reasons on older versions, don't share");
   const by = p.wokeBy && p.wokeAt ? `<@${p.wokeBy}> ${when(p.wokeAt)}` : '';
   let content: string;
   switch (p.state) {
     case 'waking':
-      content = `☀️ ${name} is waking up…` + (by ? `\n-# Woken by ${by}` : '');
+      content = `☀️ ${name} is waking up…` + join + (by ? `\n-# Woken by ${by}` : '');
       break;
     case 'up':
       content =
         `🟢 ${name} is online · ${online} ${online === 1 ? 'player' : 'players'}` +
+        join +
         `\n-# ${by ? `Woken by ${by} · ` : ''}sleeps after ${idle(server.idleSeconds)} without players`;
       break;
     case 'failed':
-      content = `⚠️ ${name} didn't start\n-# Try again in a few minutes`;
+      content = `⚠️ ${name} didn't start` + join + `\n-# Try again in a few minutes`;
       break;
     default:
-      content = `😴 ${name} is asleep` + (by ? `\n-# Last woken by ${by}` : '');
+      content = `😴 ${name} is asleep` + join + (by ? `\n-# Last woken by ${by}` : '');
   }
   // While it's up there's nothing to press; while waking, greyed out. A wake
   // that fails (or is cancelled) reports wake-failed, which brings it back,
@@ -67,8 +87,11 @@ export async function updatePanel(server: GameServerConfig, change: PanelRecord 
   // pressed Wake up during it); the new one is on its way.
   if (change.state === 'asleep' && (await store.updatePanel(server.id, {})).state === 'waking') return;
   const p = await store.updatePanel(server.id, change);
-  const online = p.state === 'up' ? (await store.listOnline(server.id)).length : 0;
-  const body = JSON.stringify(panelMessage(server, p, online));
+  const [online, version] = await Promise.all([
+    p.state === 'up' ? store.listOnline(server.id).then((l) => l.length) : 0,
+    publishedVersion(server),
+  ]);
+  const body = JSON.stringify(panelMessage(server, p, online, version));
   const channel = server.panelChannelId;
   if (p.messageId) {
     try {
