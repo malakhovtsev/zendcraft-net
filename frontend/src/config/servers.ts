@@ -92,7 +92,7 @@ export const servers: ServerConfig[] = [
       hint: 'Survival on the newest version of Minecraft.',
     },
     // Until it has its own picture
-    headerImage: '/images/header/java-og.webp',
+    headerImage: '/images/header/java-modern.webp',
     region: { name: 'Germany', flag: 'DE' },
     // Hetzner's test server in Falkenstein, the game server's datacenter.
     status: { kind: 'live', api: '/api/servers/modern', pingUrl: 'https://fsn1-speed.hetzner.com/', pingPlace: 'Germany' },
