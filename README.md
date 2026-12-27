@@ -8,6 +8,7 @@
 
 * **Nostalgia Server:** Classic Java 1.5.2 support (Ubuntu on Hetzner).
 * **Java Edition:** Creative Mode, the old city world on Java 1.17.1 (Ubuntu on Hetzner, US East).
+* **Java Edition:** Modern Survival, a new world on the newest version (Ubuntu on Hetzner, Germany).
 * **Bedrock Edition:** Survival on a Minecraft Realm.
 
 ## Screenshots
