@@ -33,9 +33,13 @@ async function publishedVersion(server: GameServerConfig): Promise<string | unde
 // Words and colours as on the site: green online, orange off, red broken.
 export function panelMessage(server: GameServerConfig, p: PanelRecord, online: number, version?: string) {
   // Three blocks with a blank line between: the state, how to join (always
-  // there: people copy it while it's still waking up), then small notes.
-  const ip = `IP: \`${address(server)}\`` + (version ? ` · Java ${version}` : '');
-  const notes = server.port === 25565 ? [] : ["Custom port for security reasons on older versions, don't share"];
+  // there: people copy it while it's still waking up; a custom port's note
+  // right under it), then small notes.
+  const ip =
+    `IP: \`${address(server)}\`` +
+    (version ? ` · Java ${version}` : '') +
+    (server.port === 25565 ? '' : "\n-# Custom port for security reasons on older versions, don't share");
+  const notes: string[] = [];
   const by = p.wokeBy && p.wokeAt ? `<@${p.wokeBy}> ${when(p.wokeAt)}` : '';
   let state: string;
   switch (p.state) {

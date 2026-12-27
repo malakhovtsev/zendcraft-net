@@ -40,7 +40,14 @@ describe('status message', () => {
   it('a custom port: in the address, with a note not to share it, and no version until known', () => {
     const classic = { slug: 'classic', label: 'Classic', host: 'java.zendcraft.net', port: 21337 } as never;
     expect(panelMessage(classic, {}, 0).content).toBe(
-      "🟠 **Sleeping**\n\nIP: `java.zendcraft.net:21337`\n\n-# Custom port for security reasons on older versions, don't share",
+      "🟠 **Sleeping**\n\nIP: `java.zendcraft.net:21337`\n-# Custom port for security reasons on older versions, don't share",
+    );
+  });
+
+  it('a custom port note stays under the IP, apart from the notes', () => {
+    const classic = { slug: 'classic', label: 'Classic', host: 'java.zendcraft.net', port: 21337 } as never;
+    expect(panelMessage(classic, { state: 'asleep', ...woke }, 0).content).toBe(
+      "🟠 **Sleeping**\n\nIP: `java.zendcraft.net:21337`\n-# Custom port for security reasons on older versions, don't share\n\n-# Last woken by <@123> <t:1798365600:R>",
     );
   });
 
