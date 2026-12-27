@@ -96,7 +96,9 @@ jobs:
           # Only the overworld and the spawn point: no player files.
           aws s3api get-object --bucket "$BACKUP_BUCKET" --key "$BACKUP_KEY" \
             --version-id "${{ steps.check.outputs.version }}" "$RUNNER_TEMP/world.tar.gz" > /dev/null
-          tar -xzf "$RUNNER_TEMP/world.tar.gz" -C "$RUNNER_TEMP/world" ./world/region ./world/level.dat
+          # The overworld's chunks: world/region, or from 26.x under world/dimensions
+          region=$(tar -tzf "$RUNNER_TEMP/world.tar.gz" | grep -m1 -xE '\./world/(dimensions/minecraft/overworld/)?region/')
+          tar -xzf "$RUNNER_TEMP/world.tar.gz" -C "$RUNNER_TEMP/world" "$region" ./world/level.dat
           # 1.13+ worlds take their block colours from the matching Minecraft client
           python map/render.py "$RUNNER_TEMP/world/world" "$RUNNER_TEMP/tiles" \
             --source "${{ steps.check.outputs.version }}" --client-jar auto
