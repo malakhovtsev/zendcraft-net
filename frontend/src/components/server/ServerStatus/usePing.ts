@@ -30,24 +30,24 @@ async function measure(url: string): Promise<number | null> {
   return Math.round(keptConnection ? best : best / 3)
 }
 
-// null while measuring or when it failed; a test value skips measuring.
-export function usePing(url: string | undefined, enabled: boolean, testValue?: number | null) {
-  const [ping, setPing] = useState<number | null>(null)
+// The ping in ms, 'measuring' until it's known, or null when it isn't
+// measured or failed; a test value skips measuring.
+export function usePing(url: string | undefined, enabled: boolean, testValue?: number | null): number | 'measuring' | null {
+  // Kept with its URL, so a new URL (the server moved) measures again
+  const [result, setResult] = useState<{ url: string; ms: number | null } | null>(null)
 
   useEffect(() => {
-    if (testValue != null) {
-      setPing(testValue)
-      return
-    }
-    if (!url || !enabled) return
+    if (testValue != null || !url || !enabled) return
     let cancelled = false
-    measure(url).then((ms) => !cancelled && setPing(ms))
+    measure(url).then((ms) => !cancelled && setResult({ url, ms }))
     return () => {
       cancelled = true
     }
   }, [url, enabled, testValue])
 
-  return ping
+  if (testValue != null) return testValue
+  if (!url || !enabled) return null
+  return result?.url === url ? result.ms : 'measuring'
 }
 
 // Stricter than the in-game server list (which calls anything under 150 ms
