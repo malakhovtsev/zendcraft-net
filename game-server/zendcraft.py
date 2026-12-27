@@ -319,6 +319,10 @@ def parse_log_line(line, now=None):
         return None
     if msg == "Stopping server":
         return {"type": "stop", "at": at}
+    # Minecraft finished starting: after a wake, a /restart, or a sleep whose
+    # backup failed. (Chat can't fake it: player lines start with <name>.)
+    if msg.startswith("Done (") and "For help" in msg:
+        return {"type": "up", "at": at}
     if (d := DEATH.match(msg)) and not NOT_DEATH.match(d.group(2)):
         return {"type": "death", "player": d.group(1), "at": at, "cause": d.group(2).strip()[:200]}
     return None
@@ -947,10 +951,6 @@ def agent():
                 publish_info(server_info(int(os.environ.get("GAME_PORT", "21337"))))
                 info_done = True
                 log("Published server info")
-                try:  # the green dot on the Discord category
-                    send_events([{"type": "up", "at": now_iso()}])
-                except Exception as e:  # noqa: BLE001 - a join turns it on too
-                    log(f"Reporting up failed: {e}")
             except Exception as e:  # noqa: BLE001 - Minecraft still starting; tried again
                 log(f"Server info not published yet: {e}" + ("; giving up" if info_done else ""))
         if online and time.time() >= next_travel:

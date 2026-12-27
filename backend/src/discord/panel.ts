@@ -85,8 +85,8 @@ export async function updatePanel(server: GameServerConfig, change: PanelRecord 
   if (!server.panelChannelId || !botConfigured()) return;
   // A stop while waking is the old machine finishing its sleep (someone
   // pressed Wake up during it); the new one is on its way.
-  if (change.state === 'asleep' && (await store.updatePanel(server.id, {})).state === 'waking') return;
-  const p = await store.updatePanel(server.id, change);
+  const p = await store.updatePanel(server.id, change, change.state === 'asleep');
+  if (!p) return;
   const [online, version] = await Promise.all([
     p.state === 'up' ? store.listOnline(server.id).then((l) => l.length) : 0,
     publishedVersion(server),
