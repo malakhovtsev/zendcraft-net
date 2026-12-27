@@ -77,7 +77,7 @@ export const servers: ServerConfig[] = [
     joinOnDiscord: true,
     // The world reaches thousands of blocks past the city; open on the city
     map: { tiles: '/map-tiles/java-creative', live: '/live/java-creative.json', startRadius: 500 },
-    shorts: { intro: 'My old city map, the world this server runs:', ids: ['c3YCBiGu02E', 'Rl4gHAwp--Y'] },
+    shorts: { intro: 'The city in videos:', ids: ['c3YCBiGu02E', 'Rl4gHAwp--Y'] },
   },
   {
     slug: 'bedrock',
