@@ -34,8 +34,8 @@ async function publishedVersion(server: GameServerConfig): Promise<string | unde
 export function panelMessage(server: GameServerConfig, p: PanelRecord, online: number, version?: string) {
   // How to join is always there: people copy it while it's still waking up.
   const ip =
+    (version ? `[Java ${version}] ` : '') +
     `IP: \`${address(server)}\`` +
-    (version ? ` · Java ${version}` : '') +
     (server.port === 25565 ? '' : "\n-# Custom port for security reasons on older versions, don't share");
   const notes: string[] = [];
   const by = p.wokeBy && p.wokeAt ? `<@${p.wokeBy}> ${when(p.wokeAt)}` : '';
