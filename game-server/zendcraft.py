@@ -44,7 +44,8 @@ LAST_ACTIVE = STATE / "last-active"  # mtime = last time players were seen
 SERVER_DIR = Path("/srv/minecraft")
 METADATA = "http://169.254.169.254/hetzner/v1/metadata"
 CONSOLE = Path("/run/minecraft.stdin")  # the server console (minecraft.socket)
-LOCK = Path("/run/zendcraft.lock")  # one backup or sleep at a time
+LOCK = Path("/run/zendcraft.lock")  # one backup, sleep or restart at a time
+SLEEP_REPLY = Path("/run/zendcraft-sleep-reply")  # an admin's /sleep reply, for sleep() to edit
 SERVER_LOG = SERVER_DIR / "server.log"
 LOG_OFFSET = STATE / "log-offset"  # how far into server.log has been reported
 EVENTS_URL = "https://zendcraft.net/api/game-events"
@@ -474,8 +475,42 @@ def wait_for(check, seconds=10):
     return check()
 
 
+def start_sleep(reply):
+    """/sleep: the same sleep as when idle, in its own unit, since this agent
+    is stopped on the way. It edits the admin's reply itself when done."""
+    SLEEP_REPLY.unlink(missing_ok=True)
+    with os.fdopen(os.open(SLEEP_REPLY, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:  # root only from the start
+        json.dump(reply, f)
+    subprocess.run(["systemd-run", "--unit=zendcraft-sleep-now", "--collect", "/usr/local/bin/zendcraft", "sleep"], check=True)
+    return f"💤 **{LABEL}** is saving its world and going to sleep…"
+
+
+def restart():
+    """/restart: Minecraft only, not the machine. Holds the lock, so it never
+    lands in the middle of a backup (or a sleep, which it then leaves alone)."""
+    with LOCK.open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return f"⚠️ **{LABEL}** is busy backing up or going to sleep. Try again in a couple of minutes."
+        subprocess.run(["systemctl", "restart", "minecraft.service"], check=True)
+        port = int(os.environ.get("GAME_PORT", "21337"))
+        for _ in range(60):
+            time.sleep(5)
+            try:
+                player_count(port)
+                return f"🔄 **{LABEL}** restarted and is answering again."
+            except Exception:  # noqa: BLE001 - still starting
+                pass
+    return f"⚠️ **{LABEL}** restarted but Minecraft hasn't answered within 5 minutes."
+
+
 def run_command(message):
     command, player = message.get("command"), str(message.get("player", ""))
+    if command == "sleep":
+        return start_sleep(message.get("reply"))
+    if command == "restart":
+        return restart()
     if not NICKNAME.fullmatch(player):
         return "⚠️ That isn't a Minecraft nickname."
     lower = player.lower()
@@ -723,6 +758,11 @@ def mark_sleeping(sleeping):
 
 def sleep():
     log("Going to sleep")
+    # Started by an admin's /sleep: tell them how it went.
+    reply = None
+    if SLEEP_REPLY.exists():
+        reply = json.loads(SLEEP_REPLY.read_text() or "null")
+        SLEEP_REPLY.unlink()
     try:
         mark_sleeping(True)
     except Exception as e:  # noqa: BLE001 - a wake meanwhile just says "already awake"
@@ -736,6 +776,7 @@ def sleep():
         # Never delete a server whose world isn't safely in S3.
         log("Backup failed; staying awake")
         announce(f"⚠️ **{LABEL} couldn't back up its world**, so it's staying awake until someone looks at it.")
+        edit_reply(reply, f"⚠️ **{LABEL}** couldn't back up its world, so it's staying awake. Nothing was lost.")
         subprocess.run(["systemctl", "start", "minecraft.service", "zendcraft-idle.timer", "zendcraft-backup.timer"])
         try:
             mark_sleeping(False)  # awake after all: a waiting wake stops waiting
@@ -758,6 +799,7 @@ def sleep():
         except Exception as e:  # noqa: BLE001 - not worth staying awake for
             log(f"Couldn't report the stop: {e}")
 
+    edit_reply(reply, f"😴 **{LABEL}** saved its world (backup checked) and is asleep. `/wake-up` brings it back.")
     server_id = metadata("instance-id")
     action = hetzner("DELETE", f"servers/{server_id}")["action"]
     log(f"Deleting server {server_id} (action {action['id']})")

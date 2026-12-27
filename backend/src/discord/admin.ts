@@ -70,10 +70,29 @@ export function adminCommands(servers: { slug: string; label: string }[]) {
       default_member_permissions: ADMINISTRATOR,
       options: [nameOption, server],
     },
+    {
+      name: 'sleep',
+      description: 'Admins: save the world and put a server to sleep now',
+      type: 1,
+      default_member_permissions: ADMINISTRATOR,
+      options: [
+        server,
+        { name: 'force', description: 'Even with players on (they get disconnected)', type: 5, required: false },
+      ],
+    },
+    {
+      name: 'restart',
+      description: 'Admins: restart Minecraft on a server (the world stays)',
+      type: 1,
+      default_member_permissions: ADMINISTRATOR,
+      options: [server],
+    },
   ];
 }
 
-const ADMIN_NAMES = ['list', 'check', 'whitelist', 'kick'];
+const ADMIN_NAMES = ['list', 'check', 'whitelist', 'kick', 'sleep', 'restart'];
+// Commands that act on one server, so need one picked when there are several
+const ON_A_SERVER = ['whitelist', 'kick', 'sleep', 'restart'];
 export const isAdminCommand = (name?: string) => ADMIN_NAMES.includes(name ?? '');
 
 // The names Minecraft allows; anything else can't be a player.
@@ -82,7 +101,7 @@ export const validName = (name: string) => /^[A-Za-z0-9_]{1,16}$/.test(name);
 interface Option {
   name: string;
   type?: number;
-  value?: string;
+  value?: string | boolean;
   options?: Option[];
 }
 
@@ -100,7 +119,7 @@ function optionsOf(interaction: AdminInteraction) {
 }
 
 export const option = (interaction: AdminInteraction, name: string) =>
-  optionsOf(interaction).options.find((o) => o.name === name)?.value ?? '';
+  String(optionsOf(interaction).options.find((o) => o.name === name)?.value ?? '');
 
 // The server an admin command is for: the one picked, or the only one.
 export function pickedServer(interaction: AdminInteraction): GameServerConfig | undefined {
@@ -117,7 +136,7 @@ export function adminProblem(interaction: AdminInteraction): string | null {
   if (needsName && !validName(option(interaction, 'nickname'))) {
     return "That isn't a Minecraft nickname: up to 16 letters, digits and underscores.";
   }
-  if ((command === 'whitelist' || command === 'kick') && !pickedServer(interaction)) {
+  if (ON_A_SERVER.includes(command ?? '') && !pickedServer(interaction)) {
     return `Pick a server: ${gameServers.map((s) => s.label).join(', ')}.`;
   }
   return null;
@@ -219,19 +238,33 @@ async function showWhitelist(server: GameServerConfig): Promise<AdminReply> {
 
 export async function runOnServer(interaction: AdminInteraction): Promise<AdminReply> {
   const server = pickedServer(interaction)!;
+  const name = interaction.data?.name;
   const { sub } = optionsOf(interaction);
-  if (interaction.data?.name === 'whitelist' && sub === 'show') return showWhitelist(server);
+  if (name === 'whitelist' && sub === 'show') return showWhitelist(server);
 
   const player = option(interaction, 'nickname');
-  const command = interaction.data?.name === 'kick' ? 'kick' : `whitelist-${sub}`;
-  const awake = !!(await findServer(gameServer.hetznerToken, server.hetznerName));
+  const command = name === 'whitelist' ? `whitelist-${sub}` : name!;
+  // Fresh: a server that just started going to sleep counts as asleep.
+  const machine = await findServer(gameServer.hetznerToken, server.hetznerName, 3000, 0);
+  const awake = !!machine && !machine.goingToSleep;
 
   if (!awake) {
-    if (command === 'kick') return { content: `**${server.label}** is asleep, so nobody's on.` };
+    const now = machine ? 'is going to sleep' : 'is asleep';
+    if (command === 'kick') return { content: `**${server.label}** ${now}, so nobody's on.` };
+    if (command === 'sleep') return { content: `**${server.label}** ${now} already.` };
+    if (command === 'restart') return { content: `**${server.label}** ${now}; \`/wake-up\` starts it fresh.` };
     // Waits on the queue; the agent runs it once Minecraft is up.
     await send(server, { command, player, reply: null, at: new Date().toISOString() });
     const verb = command === 'whitelist-add' ? 'gets added' : 'comes off the whitelist';
-    return { content: `😴 **${server.label}** is asleep; **${player}** ${verb} when it next wakes.` };
+    return { content: `😴 **${server.label}** ${now}; **${player}** ${verb} when it next wakes.` };
+  }
+
+  if (command === 'sleep' && option(interaction, 'force') !== 'true') {
+    const online = await store.listOnline(server.id);
+    if (online.length) {
+      const who = online.map((p) => p.player).join(', ');
+      return { content: `**${server.label}** has ${online.length} on (${who}). \`/sleep force:True\` puts it to sleep anyway.` };
+    }
   }
 
   return {
@@ -239,7 +272,7 @@ export async function runOnServer(interaction: AdminInteraction): Promise<AdminR
     after: () =>
       send(server, {
         command,
-        player,
+        ...(player ? { player } : {}),
         // The agent edits this reply with the result (the token lasts 15 minutes).
         reply: { applicationId: interaction.application_id, token: interaction.token },
         at: new Date().toISOString(),

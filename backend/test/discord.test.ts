@@ -361,7 +361,7 @@ describe('/whitelist and /kick', () => {
     mocks.findServer.mockResolvedValue({ status: 'running', created: new Date() });
     const { edit, fetchSpy } = await run(sub('whitelist', 'add', { nickname: 'Alex', server: 'creative' }));
     expect(edit!.content).toContain('Sending to **Creative**');
-    expect(mocks.findServer).toHaveBeenCalledWith('hetzner-token', 'zendcraft-creative');
+    expect(mocks.findServer).toHaveBeenCalledWith('hetzner-token', 'zendcraft-creative', 3000, 0);
     expect(mocks.sqsSend.mock.calls[0][0].input.QueueUrl).toBe('https://sqs.example/creative');
     expect(queued()).toMatchObject({ command: 'whitelist-add', player: 'Alex', reply: { applicationId: 'app-1', token: 'interaction-token' } });
     // The server edits the reply with the result; ours must already be there
@@ -410,5 +410,60 @@ describe('/whitelist and /kick', () => {
     const { fetchSpy } = await run(admin('list'));
     const [, init] = fetchSpy!.mock.calls.find(([url]) => String(url).includes('/webhooks/'))!;
     expect(JSON.parse(init!.body as string).allowed_mentions).toEqual({ parse: [] });
+  });
+});
+
+describe('/sleep and /restart', () => {
+  const awake = () => mocks.findServer.mockResolvedValue({ status: 'running', created: new Date(), goingToSleep: false });
+  const withForce = (force: boolean) => ({
+    ...command_('sleep'),
+    data: { name: 'sleep', options: [{ name: 'server', type: 3, value: 'classic' }, { name: 'force', type: 5, value: force }] },
+  });
+
+  it('send /sleep to an empty server, with the reply for it to edit', async () => {
+    awake();
+    const { edit } = await run(sub('sleep', null, { server: 'classic' }));
+    expect(edit!.content).toContain('Sending to **Classic**');
+    expect(queued()).toMatchObject({ command: 'sleep', reply: { token: 'interaction-token' } });
+    expect(queued().player).toBeUndefined();
+  });
+
+  it('hold /sleep back while players are on, unless forced', async () => {
+    awake();
+    mocks.listOnline.mockResolvedValue([{ player: 'Steve', since: '2026-12-25T10:00:00Z' }]);
+    const { edit } = await run(sub('sleep', null, { server: 'classic' }));
+    expect(edit!.content).toContain('has 1 on (Steve)');
+    expect(mocks.sqsSend).not.toHaveBeenCalled();
+  });
+
+  it('/sleep force:True sends it with players on', async () => {
+    awake();
+    mocks.listOnline.mockResolvedValue([{ player: 'Steve', since: '2026-12-25T10:00:00Z' }]);
+    await run(withForce(true));
+    expect(queued()).toMatchObject({ command: 'sleep' });
+  });
+
+  it('say so when the server is already asleep', async () => {
+    mocks.findServer.mockResolvedValue(null);
+    expect((await run(sub('sleep', null, { server: 'classic' }))).edit!.content).toContain('is asleep already');
+  });
+
+  it('say so when the server is going to sleep', async () => {
+    mocks.findServer.mockResolvedValue({ status: 'running', created: new Date(), goingToSleep: true });
+    expect((await run(sub('restart', null, { server: 'classic' }))).edit!.content).toContain('is going to sleep');
+    expect(mocks.sqsSend).not.toHaveBeenCalled();
+  });
+
+  it('send /restart to an awake server', async () => {
+    awake();
+    await run(sub('restart', null, { server: 'classic' }));
+    expect(queued()).toMatchObject({ command: 'restart' });
+  });
+
+  it('queue whitelist changes for a server going to sleep, without a reply to edit', async () => {
+    mocks.findServer.mockResolvedValue({ status: 'running', created: new Date(), goingToSleep: true });
+    const { edit } = await run(sub('whitelist', 'add', { nickname: 'Alex', server: 'classic' }));
+    expect(edit!.content).toContain('is going to sleep; **Alex** gets added when it next wakes');
+    expect(queued().reply).toBeNull();
   });
 });
