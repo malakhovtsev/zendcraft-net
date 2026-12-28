@@ -128,6 +128,7 @@ export const servers: ServerConfig[] = [
     // A Realm runs near whoever joins, so it has no one region
     region: { name: 'Automatic', flag: 'EARTH' },
     status: { kind: 'realm', api: '/api/realm' },
+    joinOnDiscord: true,
     details: [
       ['Achievements', 'ON'],
       ['Show Coordinates', 'ON'],
