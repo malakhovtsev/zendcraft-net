@@ -171,9 +171,17 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
         testPing={live ? pingOverride : null}
       />
       <p>
-        Region: <b>{region.name}</b> {RegionFlag && <RegionFlag />}
+        Region:{' '}
+        {/* A server that can move says where else it can run, on hover */}
+        {otherRegions.length > 0 ? (
+          <Hint text={`Can also run in ${otherRegions.join(' or ')} on request.`}>
+            <b>{region.name}</b>
+          </Hint>
+        ) : (
+          <b>{region.name}</b>
+        )}{' '}
+        {RegionFlag && <RegionFlag />}
       </p>
-      {otherRegions.length > 0 && <p className={styles.note}>Can also run in {otherRegions.join(' or ')} on request</p>}
       {details.map(([label, configured]) => [label, realm.settings[label] ?? configured]).map(([label, value]) => (
         <p key={label}>
           {label}: <b>{value}</b>
