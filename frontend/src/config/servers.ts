@@ -3,7 +3,7 @@
 // Only what the server can't report itself lives here: version and
 // difficulty are fallbacks until the game server publishes the real values.
 
-export type FlagCode = 'DE' | 'US' | 'EARTH'
+export type FlagCode = 'DE' | 'US' | 'FI' | 'EARTH'
 
 // How the page learns the server's status.
 export type StatusSource =
@@ -22,7 +22,8 @@ export const LOCATIONS: Record<string, { region: ServerConfig['region']; pingUrl
   ash: { region: { name: 'US East', flag: 'US' }, pingUrl: 'https://ash-speed.hetzner.com/', pingPlace: 'US East' },
   // Where a wake lands when Falkenstein has no machine free
   nbg1: { region: { name: 'Germany', flag: 'DE' }, pingUrl: 'https://nbg1-speed.hetzner.com/', pingPlace: 'Germany' },
-  hel1: { region: { name: 'Finland' }, pingUrl: 'https://hel1-speed.hetzner.com/', pingPlace: 'Finland' },
+  hel1: { region: { name: 'Finland', flag: 'FI' }, pingUrl: 'https://hel1-speed.hetzner.com/', pingPlace: 'Finland' },
+  hil: { region: { name: 'US West', flag: 'US' }, pingUrl: 'https://hil-speed.hetzner.com/', pingPlace: 'US West' },
 }
 
 export interface ServerConfig {
