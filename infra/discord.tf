@@ -20,6 +20,18 @@ variable "discord_admin_channel_id" {
   default     = "1585978589218607215"
 }
 
+variable "discord_realm_channel_id" {
+  description = "ID of the hidden channel with the Bedrock Realm's admin panel (paid-until date, invite link, reminders); empty turns it off"
+  type        = string
+  default     = "1586907357298958378"
+}
+
+variable "discord_realm_status_channel_id" {
+  description = "ID of Bedrock's status channel, where the bot keeps the Realm's open/expired message with Join; empty turns it off"
+  type        = string
+  default     = "1586851967026593903"
+}
+
 variable "github_wake_token" {
   description = "Fine-grained GitHub token with Actions: write on this repo only, to start workflows (wake, map render); empty turns /wake-up and map triggers off"
   type        = string
@@ -171,6 +183,9 @@ resource "aws_lambda_function" "discord" {
       TABLE_NAME               = aws_dynamodb_table.main.name
       BACKUP_BUCKET            = aws_s3_bucket.world_backups.bucket
       DISCORD_ADMIN_CHANNEL_ID = var.discord_admin_channel_id
+      # The Bedrock Realm's panel and status message
+      DISCORD_REALM_CHANNEL_ID        = var.discord_realm_channel_id
+      DISCORD_REALM_STATUS_CHANNEL_ID = var.discord_realm_status_channel_id
       # Its own token, to edit the status message after a Wake up
       DISCORD_BOT_TOKEN_PARAMETER = aws_ssm_parameter.discord_bot_token.name
     }
@@ -235,4 +250,26 @@ resource "aws_iam_role_policy" "discord_bot_token" {
   name   = "discord-bot-token"
   role   = aws_iam_role.discord.id
   policy = data.aws_iam_policy_document.api_discord_bot_token.json
+}
+
+# Once a day: redraw the Realm's panel and status message (a date passing
+# turns it Expired) and remind before it runs out.
+resource "aws_cloudwatch_event_rule" "realm_daily" {
+  name                = "zendcraft-realm-daily"
+  description         = "Bedrock Realm panel redraw and renewal reminder"
+  schedule_expression = "cron(0 14 * * ? *)" # 14:00 UTC: morning in the US East, afternoon in Europe
+}
+
+resource "aws_cloudwatch_event_target" "realm_daily" {
+  rule  = aws_cloudwatch_event_rule.realm_daily.name
+  arn   = aws_lambda_function.discord.arn
+  input = jsonencode({ realmDaily = true })
+}
+
+resource "aws_lambda_permission" "realm_daily" {
+  statement_id  = "AllowRealmDaily"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.discord.function_name
+  principal     = "events.amazonaws.com"
+  source_arn    = aws_cloudwatch_event_rule.realm_daily.arn
 }

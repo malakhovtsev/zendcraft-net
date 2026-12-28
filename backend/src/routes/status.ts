@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { findGameServer, GameServerConfig, gameServers } from '../config';
 import { cleanMotd, getServerStatus } from '../gameServer/status';
+import { isActive, realmSettings } from '../realm';
+import { getRealm } from '../sessions/store';
 
 const router = Router();
 
@@ -30,6 +32,19 @@ router.get('/servers/:slug', async (req, res) => {
     return;
   }
   res.json(await statusOf(server));
+});
+
+// The Bedrock Realm: paid up or not, from the date its admin keeps in
+// Discord. Nothing about who plays.
+router.get('/realm', async (_req, res) => {
+  try {
+    const { until, settings } = await getRealm();
+    const active = isActive(until);
+    res.json({ active, until: active ? until : null, settings: realmSettings(settings) });
+  } catch (err) {
+    console.error('Realm status failed', err);
+    res.status(503).json({ error: 'unavailable' });
+  }
 });
 
 // The original Classic-only path, for pages still open from before.

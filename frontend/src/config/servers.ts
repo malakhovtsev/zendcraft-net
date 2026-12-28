@@ -3,7 +3,7 @@
 // Only what the server can't report itself lives here: version and
 // difficulty are fallbacks until the game server publishes the real values.
 
-export type FlagCode = 'DE' | 'US'
+export type FlagCode = 'DE' | 'US' | 'EARTH'
 
 // How the page learns the server's status.
 export type StatusSource =
@@ -11,6 +11,9 @@ export type StatusSource =
   | { kind: 'live'; api: string; pingUrl: string; pingPlace: string }
   | { kind: 'coming' } // planned, not running yet
   | { kind: 'paused'; reason: string }
+  // A Realm: paid up (Active) or not (Expired, as Realms says), from the
+  // date its admin keeps in Discord
+  | { kind: 'realm'; api: string }
 
 // A server that can move (/modern setup) publishes its Hetzner location;
 // these are what the page shows and pings for each.
@@ -34,6 +37,8 @@ export interface ServerConfig {
   // What the game server publishes about itself on each wake
   info?: string
   joinOnDiscord?: boolean
+  // What it is in "This is the main … server" (a Realm isn't a server)
+  noun?: string
   // World map tiles and live player positions, if the world has a map;
   // startRadius opens it on that many blocks around spawn
   map?: { tiles: string; live: string; startRadius?: number }
@@ -109,19 +114,21 @@ export const servers: ServerConfig[] = [
   {
     slug: 'bedrock',
     nav: 'Bedrock',
-    title: 'Bedrock Edition',
+    title: 'Bedrock Edition: Realm',
+    noun: 'Realm',
     tagline: {
       word: 'SURVIVAL',
       hint: "The only edition that's always on the newest version and on every platform at the same time.",
     },
     headerImage: '/images/header/bedrock.webp',
     // A Realm runs near whoever joins, so it has no one region
-    region: { name: 'Automatic' },
-    status: { kind: 'paused', reason: 'The Realm is paused for now. Ask on Discord if you want it back.' },
+    region: { name: 'Automatic', flag: 'EARTH' },
+    status: { kind: 'realm', api: '/api/realm' },
     details: [
       ['Achievements', 'ON'],
       ['Show Coordinates', 'ON'],
       ['Difficulty', 'EASY'],
+      ['Game mode', 'SURVIVAL'],
     ],
   },
 ]
