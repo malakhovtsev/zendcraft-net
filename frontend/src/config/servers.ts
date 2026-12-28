@@ -39,6 +39,9 @@ export interface ServerConfig {
   joinOnDiscord?: boolean
   // What it is in "This is the main … server" (a Realm isn't a server)
   noun?: string
+  // Every region it can run in (an admin moves it from Discord): the ones
+  // it isn't in now are named under Region
+  regions?: string[]
   // World map tiles and live player positions, if the world has a map;
   // startRadius opens it on that many blocks around spawn
   map?: { tiles: string; live: string; startRadius?: number }
@@ -108,6 +111,7 @@ export const servers: ServerConfig[] = [
       ['World started', 'December 2026'],
     ],
     info: '/info/java-modern.json',
+    regions: ['Germany', 'US East'],
     joinOnDiscord: true,
     map: { tiles: '/map-tiles/java-modern', live: '/live/java-modern.json' },
   },
