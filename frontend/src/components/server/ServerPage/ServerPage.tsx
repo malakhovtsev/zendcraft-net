@@ -139,6 +139,7 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
   // Where it last ran, if it published that (it can move)
   const region = place?.region ?? server.region;
   const RegionFlag = region.flag ? Flag[region.flag] : null;
+  const otherRegions = (server.regions ?? []).filter((r) => r !== region.name);
   // A map that can't be loaded (none drawn yet, e.g. a new world) isn't shown
   const [mapMissing, setMapMissing] = useState(false);
   const hideMap = useCallback(() => setMapMissing(true), []);
@@ -172,6 +173,7 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
       <p>
         Region: <b>{region.name}</b> {RegionFlag && <RegionFlag />}
       </p>
+      {otherRegions.length > 0 && <p className={styles.note}>Can also run in {otherRegions.join(' or ')} on request</p>}
       {details.map(([label, configured]) => [label, realm.settings[label] ?? configured]).map(([label, value]) => (
         <p key={label}>
           {label}: <b>{value}</b>
