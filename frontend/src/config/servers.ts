@@ -37,6 +37,8 @@ export interface ServerConfig {
   // What the game server publishes about itself on each wake
   info?: string
   joinOnDiscord?: boolean
+  // What it is in "This is the main … server" (a Realm isn't a server)
+  noun?: string
   // World map tiles and live player positions, if the world has a map;
   // startRadius opens it on that many blocks around spawn
   map?: { tiles: string; live: string; startRadius?: number }
@@ -112,7 +114,8 @@ export const servers: ServerConfig[] = [
   {
     slug: 'bedrock',
     nav: 'Bedrock',
-    title: 'Bedrock Edition',
+    title: 'Bedrock Edition: Realm',
+    noun: 'Realm',
     tagline: {
       word: 'SURVIVAL',
       hint: "The only edition that's always on the newest version and on every platform at the same time.",

@@ -155,7 +155,7 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
             <Hint text={server.tagline.hint}>
               <b>{server.tagline.word}</b>
             </Hint>{' '}
-            server
+            {server.noun ?? 'server'}
           </p>
           <br />
         </>
