@@ -269,16 +269,19 @@ export async function getRealm(): Promise<RealmRecord> {
   return { until, reminder, remindedFor, panelMessageId, inviteLink, statusMessageId, settings };
 }
 
-// Sets the given fields; null removes one.
+// Sets the given fields; null removes one. Names go through #placeholders,
+// since some (until) are DynamoDB reserved words.
 export async function setRealm(changes: { [K in keyof RealmRecord]?: RealmRecord[K] | null }) {
   const set: string[] = [];
   const remove: string[] = [];
+  const names: Record<string, string> = {};
   const values: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(changes)) {
     if (value === undefined) continue;
-    if (value === null) remove.push(key);
+    names[`#${key}`] = key;
+    if (value === null) remove.push(`#${key}`);
     else {
-      set.push(`${key} = :${key}`);
+      set.push(`#${key} = :${key}`);
       values[`:${key}`] = value;
     }
   }
@@ -290,6 +293,7 @@ export async function setRealm(changes: { [K in keyof RealmRecord]?: RealmRecord
       UpdateExpression: [set.length && `SET ${set.join(', ')}`, remove.length && `REMOVE ${remove.join(', ')}`]
         .filter(Boolean)
         .join(' '),
+      ExpressionAttributeNames: names,
       ...(set.length ? { ExpressionAttributeValues: values } : {}),
     }),
   );
