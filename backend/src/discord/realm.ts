@@ -1,4 +1,4 @@
-import { addDays, addMonth, daysLeft, isActive, longDate, parseDate, REALM_SETTINGS, realmSettings, today } from '../realm';
+import { addDays, addMonth, daysLeft, expiryDay, isActive, longDate, parseDate, REALM_SETTINGS, realmSettings, today } from '../realm';
 import * as store from '../sessions/store';
 import { RealmRecord } from '../sessions/store';
 import { discord } from './botApi';
@@ -35,7 +35,7 @@ export function realmPanel(r: RealmRecord, on = today()) {
     const reminder = reminderOn(r) ? `reminder ${REMIND_DAYS} days before` : 'no reminder';
     content = `🟢 **Realm paid until ${longDate(r.until!)}**\n-# ${left === 0 ? 'Last day' : `${left} day${left === 1 ? '' : 's'} left`} · ${reminder}`;
   } else if (r.until) {
-    content = `🔴 **Realm expired on ${longDate(r.until)}**\n-# The site shows it as expired`;
+    content = `🔴 **Realm expired on ${longDate(expiryDay(r.until))}**\n-# The site shows it as expired`;
   } else {
     content = '🔴 **No paid-until date set**\n-# The site shows it as expired';
   }
@@ -81,7 +81,8 @@ export function realmPanel(r: RealmRecord, on = today()) {
 // while paid up, expired after.
 export function realmStatus(r: RealmRecord, on = today()) {
   if (!isActive(r.until, on)) {
-    return { content: '🔴 **The Realm has expired**\n-# Ask an admin if you want it back', components: [], allowed_mentions: { parse: [] } };
+    const since = r.until ? `On ${longDate(expiryDay(r.until))}; ask` : 'Ask';
+    return { content: `🔴 **The Realm has expired**\n-# ${since} an admin if you want it back`, components: [], allowed_mentions: { parse: [] } };
   }
   return {
     content: `🟢 **The Realm is open**\n-# Paid until ${longDate(r.until!)}`,

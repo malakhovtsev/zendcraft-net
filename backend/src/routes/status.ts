@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { findGameServer, GameServerConfig, gameServers } from '../config';
 import { cleanMotd, getServerStatus } from '../gameServer/status';
-import { isActive, realmSettings } from '../realm';
+import { expiryDay, isActive, realmSettings } from '../realm';
 import { getRealm } from '../sessions/store';
 
 const router = Router();
@@ -40,7 +40,12 @@ router.get('/realm', async (_req, res) => {
   try {
     const { until, settings } = await getRealm();
     const active = isActive(until);
-    res.json({ active, until: active ? until : null, settings: realmSettings(settings) });
+    res.json({
+      active,
+      until: active ? until : null,
+      expiredOn: !active && until ? expiryDay(until) : null, // the day it stopped
+      settings: realmSettings(settings),
+    });
   } catch (err) {
     console.error('Realm status failed', err);
     res.status(503).json({ error: 'unavailable' });

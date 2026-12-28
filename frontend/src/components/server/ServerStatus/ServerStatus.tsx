@@ -18,8 +18,9 @@ export interface ServerStatusData {
   pausedReason?: string
   // A Realm that's paid up: Active, until this day (yyyy-mm-dd).
   activeUntil?: string
-  // A Realm nobody pays for any more.
+  // A Realm nobody pays for any more, and since when (yyyy-mm-dd), if known.
   expired?: boolean
+  expiredOn?: string | null
   // On-demand servers report this; others only report online.
   state?: ServerState
   maxPlayers?: number | null
@@ -83,7 +84,10 @@ const ServerStatus = ({ loading, status, showPlayers = true, pingUrl, pingPlace,
     statusText = 'Expired'
     statusClass = styles.offline
     lampAlt = 'Expired'
-    hint = 'Nobody pays for the Realm right now. Ask on Discord if you want it back.'
+    const on = status.expiredOn
+      ? ` on ${new Date(`${status.expiredOn}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}`
+      : ''
+    hint = `The Realm expired${on}. Ask on Discord if you want it back.`
   } else if (isPaused) {
     // Stopped on purpose, like sleeping: orange, not the red of a fault.
     statusText = 'Paused'
