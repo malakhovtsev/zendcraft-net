@@ -128,12 +128,44 @@ def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def check_archive(data):
-    """The archive must open and contain a world, or it's not a backup."""
-    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
-        names = {m.name.lstrip("./") for m in tar.getmembers()}
-    if "world/level.dat" not in names:
+# Archives go through files on disk, never whole into memory: a world is
+# hundreds of MB, and holding it (twice, while checking) next to Minecraft once
+# ran a 4 GB machine out of memory, which killed Minecraft mid-session.
+CHUNK = 1 << 20
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(CHUNK), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def check_archive(path):
+    """The archive must open and contain a world, or it's not a backup.
+    Reads it through to the end, so a cut-off archive fails too."""
+    found = False
+    with tarfile.open(path, mode="r:gz") as tar:
+        for member in tar:
+            found = found or member.name.lstrip("./") == "world/level.dat"
+    if not found:
         raise RuntimeError("archive has no world/level.dat")
+
+
+def get_to(path, **request):
+    """Downloads an S3 object into a file, a chunk at a time."""
+    obj = s3().get_object(**request)
+    with open(path, "wb") as f:
+        for chunk in obj["Body"].iter_chunks(CHUNK):
+            f.write(chunk)
+    return obj
+
+
+def workdir():
+    """A scratch folder on disk for archives, removed after use."""
+    STATE.mkdir(parents=True, exist_ok=True)
+    return tempfile.TemporaryDirectory(dir=STATE, prefix="archive-")
 
 
 # --- crashes -------------------------------------------------------------------
@@ -296,18 +328,19 @@ def restore():
         log("World already restored")
         return
 
-    obj = s3().get_object(Bucket=env("BACKUP_BUCKET"), Key=backup_key())
-    data = obj["Body"].read()
-    expected = obj["Metadata"].get("sha256")
-    if expected != sha256(data):
-        raise RuntimeError("downloaded backup doesn't match its recorded checksum")
-    check_archive(data)
+    with workdir() as work:
+        local = Path(work) / "world.tar.gz"
+        obj = get_to(local, Bucket=env("BACKUP_BUCKET"), Key=backup_key())
+        if obj["Metadata"].get("sha256") != sha256_file(local):
+            raise RuntimeError("downloaded backup doesn't match its recorded checksum")
+        check_archive(local)
+        size = local.stat().st_size
 
-    SERVER_DIR.mkdir(parents=True, exist_ok=True)
-    if any(SERVER_DIR.iterdir()):
-        raise RuntimeError(f"{SERVER_DIR} is not empty; refusing to restore over it")
-    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
-        tar.extractall(SERVER_DIR, filter="data")
+        SERVER_DIR.mkdir(parents=True, exist_ok=True)
+        if any(SERVER_DIR.iterdir()):
+            raise RuntimeError(f"{SERVER_DIR} is not empty; refusing to restore over it")
+        with tarfile.open(local, mode="r:gz") as tar:
+            tar.extractall(SERVER_DIR, filter="data")
     # The ZendCraft icon in the server list, unless the world brings its own
     # (1.7+ shows it; older versions ignore the file).
     icon = Path("/etc/zendcraft/server-icon.png")
@@ -324,7 +357,7 @@ def restore():
     LOG_OFFSET.write_text(str(OLD_LOG.stat().st_size if OLD_LOG.exists() else 0))
     RESTORED.touch()
     LAST_ACTIVE.touch()
-    log(f"Restored version {obj.get('VersionId')} ({len(data)} bytes)")
+    log(f"Restored version {obj.get('VersionId')} ({size} bytes)")
 
 
 # --- backup ------------------------------------------------------------------
@@ -339,12 +372,9 @@ def console(command):
         fifo.write(command + "\n")
 
 
-def archive():
-    with tempfile.TemporaryFile() as tmp:
-        with tarfile.open(fileobj=tmp, mode="w:gz") as tar:
-            tar.add(SERVER_DIR, arcname=".", filter=lambda m: None if m.name.endswith(".lck") else m)
-        tmp.seek(0)
-        return tmp.read()
+def archive(path):
+    with tarfile.open(path, mode="w:gz") as tar:
+        tar.add(SERVER_DIR, arcname=".", filter=lambda m: None if m.name.endswith(".lck") else m)
 
 
 def backup():
@@ -352,36 +382,38 @@ def backup():
         # A server that never got its world must not overwrite the real one.
         raise RuntimeError("world was never restored on this server; not backing up")
 
-    if minecraft_running():
-        # Flush the world to disk and stop writing it while it's copied.
-        console("save-off")
-        console("save-all")
-        time.sleep(15)
-        try:
-            data = archive()
-        finally:
-            console("save-on")
-    else:
-        data = archive()
+    with workdir() as work:
+        local, stored = Path(work) / "world.tar.gz", Path(work) / "stored.tar.gz"
+        if minecraft_running():
+            # Flush the world to disk and stop writing it while it's copied.
+            console("save-off")
+            console("save-all")
+            time.sleep(15)
+            try:
+                archive(local)
+            finally:
+                console("save-on")
+        else:
+            archive(local)
 
-    check_archive(data)
-    digest = sha256(data)
-    client = s3()
-    bucket, key = env("BACKUP_BUCKET"), backup_key()
-    put = client.put_object(
-        Bucket=bucket,
-        Key=key,
-        Body=data,
-        ChecksumSHA256=base64.b64encode(bytes.fromhex(digest)).decode(),
-        Metadata={"sha256": digest, "host": socket.gethostname()},
-    )
+        check_archive(local)
+        digest = sha256_file(local)
+        bucket, key = env("BACKUP_BUCKET"), backup_key()
+        with local.open("rb") as body:  # streamed from disk
+            put = s3().put_object(
+                Bucket=bucket,
+                Key=key,
+                Body=body,
+                ChecksumSHA256=base64.b64encode(bytes.fromhex(digest)).decode(),
+                Metadata={"sha256": digest, "host": socket.gethostname()},
+            )
 
-    # Read back exactly the version just written.
-    stored = client.get_object(Bucket=bucket, Key=key, VersionId=put["VersionId"])["Body"].read()
-    if sha256(stored) != digest:
-        raise RuntimeError("backup read back from S3 doesn't match what was uploaded")
-    check_archive(stored)
-    log(f"Backed up and verified version {put['VersionId']} ({len(data)} bytes)")
+        # Read back exactly the version just written.
+        get_to(stored, Bucket=bucket, Key=key, VersionId=put["VersionId"])
+        if sha256_file(stored) != digest:
+            raise RuntimeError("backup read back from S3 doesn't match what was uploaded")
+        check_archive(stored)
+        log(f"Backed up and verified version {put['VersionId']} ({local.stat().st_size} bytes)")
 
 
 # --- dns ---------------------------------------------------------------------
