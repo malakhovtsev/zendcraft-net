@@ -50,14 +50,14 @@ export function usePing(url: string | undefined, enabled: boolean, testValue?: n
   return result?.url === url ? result.ms : 'measuring'
 }
 
-// Stricter than the in-game server list (which calls anything under 150 ms
-// perfect): green is smooth, yellow is playable with some lag, red is laggy.
+// The bars Minecraft's own player list (Tab) shows for a ping, so the site
+// says what players will see in game: green while it plays smoothly.
 export type Signal = { bars: number; level: 'good' | 'fair' | 'poor' }
 
 export function signal(ms: number): Signal {
-  if (ms < 60) return { bars: 5, level: 'good' }
-  if (ms < 100) return { bars: 4, level: 'good' }
-  if (ms < 150) return { bars: 3, level: 'fair' }
-  if (ms < 200) return { bars: 2, level: 'fair' }
+  if (ms < 150) return { bars: 5, level: 'good' }
+  if (ms < 300) return { bars: 4, level: 'good' }
+  if (ms < 600) return { bars: 3, level: 'fair' }
+  if (ms < 1000) return { bars: 2, level: 'poor' }
   return { bars: 1, level: 'poor' }
 }

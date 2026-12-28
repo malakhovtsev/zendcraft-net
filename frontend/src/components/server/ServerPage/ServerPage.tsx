@@ -190,7 +190,8 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
       {mods.length > 0 && (
         <p>
           Mods:{' '}
-          <Hint text={mods.join(', ')}>
+          {/* One mod a line */}
+          <Hint text={mods.map((m, i) => <span key={m}>{i > 0 && <br />}{m}</span>)}>
             <b>{mods.length}</b>
           </Hint>
         </p>
