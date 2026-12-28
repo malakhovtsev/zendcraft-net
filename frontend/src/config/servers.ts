@@ -84,7 +84,7 @@ export const servers: ServerConfig[] = [
     region: { name: 'Germany', flag: 'DE' },
     // Hetzner's test server in Falkenstein, the game server's datacenter.
     status: { kind: 'live', api: '/api/servers/creative', pingUrl: 'https://fsn1-speed.hetzner.com/', pingPlace: 'Germany' },
-    details: [['Version', '1.17.1']],
+    details: [['Version', '26.4.1']],
     info: '/info/java-creative.json',
     joinOnDiscord: true,
     // The world reaches thousands of blocks past the city; open on the city
