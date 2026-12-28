@@ -60,7 +60,8 @@ const earliest = (times: string[]) => [...times].sort()[0];
 const NAME_WIDTH = 12;
 const short = (name: string) => (name.length > NAME_WIDTH ? `${name.slice(0, NAME_WIDTH - 1)}…` : name);
 
-// A monospace table: 🥇 for the leader, by time played.
+// A monospace table ranked by time played. Plain numbers, no medal: an
+// emoji's width in a code block varies by device, so it can't line up.
 function table(rows: Row[], columns: Column[]) {
   const top = rows.slice(0, TOP).map((r) => ({ ...r, name: short(r.name) }));
   const width = Math.max(6, ...top.map((r) => r.name.length));
@@ -71,7 +72,7 @@ function table(rows: Row[], columns: Column[]) {
   return [
     '```',
     line('  ', 'Player', columns.map((c) => c.title)),
-    ...top.map((r, i) => line(i === 0 ? '🥇' : String(i + 1).padStart(2), r.name, cells[i])),
+    ...top.map((r, i) => line(String(i + 1).padStart(2), r.name, cells[i])),
     '```',
   ];
 }
