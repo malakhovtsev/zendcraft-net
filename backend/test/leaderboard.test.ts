@@ -62,7 +62,7 @@ describe('leaderboardText', () => {
       [
                 '```',
         '   Player Time  Km Died',
-        '🥇 alex_1   2h 0.3    0',
+        ' 1 alex_1   2h 0.3    0',
         ' 2 Steve    1h 2.5    2',
         '```',
         '**Leaders**',
@@ -93,7 +93,7 @@ describe('leaderboardText', () => {
       [
                 '```',
         '   Player Time  Km Died Kills Blocks',
-        '🥇 Alex    48h 941    2    96  25.9k',
+        ' 1 Alex    48h 941    2    96  25.9k',
         ' 2 Bob      6m 1.6    0     0      3',
         '```',
         '**Leaders**',
@@ -112,7 +112,7 @@ describe('leaderboardText', () => {
 
   it('before any recording: zeros, and says when the rest starts', () => {
     const text = leaderboardText('Classic', [s('Steve', '2025-07-11T00:00:00Z', 3600)], [], [], now);
-    expect(text).toContain('🥇 Steve    1h  0    0');
+    expect(text).toContain(' 1 Steve    1h  0    0');
     expect(text).toContain('-# Distance and deaths count from the next session');
     expect(text).not.toContain('Deaths      ');
   });
@@ -154,7 +154,7 @@ describe('refreshLeaderboard', () => {
     expect(post.path).toBe('/channels/chan/messages');
     expect(post.auth).toBe('Bot bot-token');
     expect(JSON.parse(post.body!)).toMatchObject({ allowed_mentions: { parse: [] } });
-    expect(JSON.parse(post.body!).content).toContain('🥇 Steve');
+    expect(JSON.parse(post.body!).content).toContain(' 1 Steve');
   });
 
   it('edits its own message after that', async () => {
