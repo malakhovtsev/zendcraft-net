@@ -5,17 +5,19 @@ const mocks = vi.hoisted(() => ({
   record: {} as Record<string, unknown>,
   setRealm: vi.fn(),
   discord: vi.fn(),
+  dot: vi.fn(),
 }));
 vi.mock('../src/sessions/store', () => ({
   getRealm: async () => ({ ...mocks.record }),
   setRealm: mocks.setRealm,
 }));
 vi.mock('../src/discord/botApi', () => ({ discord: mocks.discord }));
+vi.mock('../src/discord/liveDot', () => ({ setCategoryDot: mocks.dot }));
 
 import { isAdmin, realmAction, realmDaily, realmPanel, realmStatus } from '../src/discord/realm';
 
-const posts = () => mocks.discord.mock.calls.filter(([, init]) => init.method === 'POST').map(([path, init]) => ({ path, ...JSON.parse(init.body) }));
-const patches = () => mocks.discord.mock.calls.filter(([, init]) => init.method === 'PATCH').map(([path, init]) => ({ path, ...JSON.parse(init.body) }));
+const posts = () => mocks.discord.mock.calls.filter(([, init]) => init?.method === 'POST').map(([path, init]) => ({ path, ...JSON.parse(init.body) }));
+const patches = () => mocks.discord.mock.calls.filter(([, init]) => init?.method === 'PATCH').map(([path, init]) => ({ path, ...JSON.parse(init.body) }));
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -24,7 +26,8 @@ beforeEach(() => {
   process.env.DISCORD_REALM_STATUS_CHANNEL_ID = 'bedrock-status';
   mocks.record = { panelMessageId: 'panel', statusMessageId: 'status' };
   mocks.setRealm.mockReset();
-  mocks.discord.mockReset().mockResolvedValue({ id: 'new' });
+  mocks.discord.mockReset().mockResolvedValue({ id: 'new', parent_id: 'cat-bedrock' });
+  mocks.dot.mockReset();
 });
 afterEach(() => vi.useRealTimers());
 
@@ -108,6 +111,14 @@ describe('buttons', () => {
     });
   });
 
+  it('the Bedrock category shows Online while paid up', async () => {
+    await realmAction('paid');
+    expect(mocks.dot).toHaveBeenLastCalledWith('cat-bedrock', true);
+    mocks.record.until = '2027-03-01';
+    await realmAction('ended');
+    expect(mocks.dot).toHaveBeenLastCalledWith('cat-bedrock', false);
+  });
+
   it('Realm ended expires it as of yesterday', async () => {
     mocks.record.until = '2027-02-03';
     await realmAction('ended');
@@ -115,8 +126,8 @@ describe('buttons', () => {
     expect(patches()[1].content).toContain('has expired');
   });
   it('a deleted panel is posted again', async () => {
-    mocks.discord.mockImplementation(async (_path: string, init: { method: string }) => {
-      if (init.method === 'PATCH') throw new Error('Discord answered 404 for PATCH /channels');
+    mocks.discord.mockImplementation(async (_path: string, init?: { method: string }) => {
+      if (init?.method === 'PATCH') throw new Error('Discord answered 404 for PATCH /channels');
       return { id: 'new' };
     });
     await realmAction('reminder');

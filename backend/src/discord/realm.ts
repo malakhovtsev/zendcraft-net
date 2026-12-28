@@ -2,6 +2,7 @@ import { addDays, addMonth, daysLeft, expiryDay, isActive, longDate, parseDate, 
 import * as store from '../sessions/store';
 import { RealmRecord } from '../sessions/store';
 import { discord } from './botApi';
+import { setCategoryDot } from './liveDot';
 
 // The Bedrock Realm's admin panel: one message in a hidden channel, with
 // buttons for the admin who pays for it. Nothing signs in to Microsoft; the
@@ -119,6 +120,14 @@ export async function showRealmPanel(r?: RealmRecord) {
   if (statusChannelId()) {
     const id = await keep(statusChannelId(), r.statusMessageId, realmStatus(r));
     if (id) await store.setRealm({ statusMessageId: id });
+    // "🪨 Bedrock 🟢 Online" while it's paid up, like the Java servers' categories.
+    // Its category is the status channel's; renaming needs Manage Channels there.
+    try {
+      const { parent_id } = (await discord(`/channels/${statusChannelId()}`)) as { parent_id?: string | null };
+      if (parent_id) await setCategoryDot(parent_id, isActive(r.until));
+    } catch (err) {
+      console.error('Bedrock category rename failed', err);
+    }
   }
 }
 
