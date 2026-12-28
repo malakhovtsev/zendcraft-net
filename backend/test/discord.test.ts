@@ -73,7 +73,7 @@ vi.mock('@aws-sdk/client-lambda', () => ({
 const SERVERS = vi.hoisted(() =>
   [
     { slug: 'classic', label: 'Classic', id: 'java-1.5.2', host: 'java.example', port: 21337, hetznerName: 'zendcraft-classic', discordCategoryId: 'cat-classic', wakeRoleId: 'role-classic' },
-    { slug: 'creative', label: 'Creative', id: 'java-creative', host: 'creative.example', port: 25565, hetznerName: 'zendcraft-creative', discordCategoryId: 'cat-creative', wakeRoleId: 'role-creative' },
+    { slug: 'creative', label: 'Creative', id: 'java-creative', host: 'creative.example', port: 25565, hetznerName: 'zendcraft-creative', discordCategoryId: 'cat-creative', wakeRoleId: 'role-creative', onlineModeSwitch: true },
   ].map((s) => ({ ...s, commandQueueUrl: `https://sqs.example/${s.slug}` })),
 );
 
@@ -566,6 +566,30 @@ describe('/sleep and /restart', () => {
     awake();
     await run(sub('restart', null, { server: 'classic' }));
     expect(queued()).toMatchObject({ command: 'restart' });
+  });
+
+  const onlineMode = (server: string, on: boolean) => ({
+    ...command_('online-mode'),
+    data: { name: 'online-mode', options: [{ name: 'server', type: 3, value: server }, { name: 'on', type: 5, value: on }] },
+  });
+
+  it('/online-mode: sent with true or false, the reply for the server to edit', async () => {
+    awake();
+    await run(onlineMode('creative', false));
+    expect(queued()).toMatchObject({ command: 'online-mode', on: false, reply: { token: 'interaction-token' } });
+  });
+
+  it('/online-mode on a sleeping server waits for its wake', async () => {
+    mocks.findServer.mockResolvedValue(null);
+    const { edit } = await run(onlineMode('creative', false));
+    expect(edit!.content).toBe('😴 **Creative** is asleep; it lets players in without an account once it wakes.');
+    expect(queued()).toMatchObject({ command: 'online-mode', on: false, reply: null });
+  });
+
+  it('/online-mode only for servers that can switch', async () => {
+    const { first } = await run(onlineMode('classic', true));
+    expect(first.data.content).toContain("can't switch account checks");
+    expect(mocks.sqsSend).not.toHaveBeenCalled();
   });
 
   it('queue whitelist changes for a server going to sleep, without a reply to edit', async () => {

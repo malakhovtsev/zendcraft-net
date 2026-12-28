@@ -38,7 +38,7 @@ const serverOption = (servers: { slug: string; label: string }[]) => ({
   choices: servers.map((s) => ({ name: s.label, value: s.slug })),
 });
 
-export function adminCommands(servers: { slug: string; label: string; configurable?: boolean }[]) {
+export function adminCommands(servers: { slug: string; label: string; configurable?: boolean; onlineModeSwitch?: boolean }[]) {
   const server = serverOption(servers);
   return [
     // /modern setup: a server whose software is set from here
@@ -183,6 +183,16 @@ export function adminCommands(servers: { slug: string; label: string; configurab
       ],
     },
     {
+      name: 'online-mode',
+      description: 'Admins: let players in without a Minecraft account (off), or check accounts again (on)',
+      type: 1,
+      default_member_permissions: ADMINISTRATOR,
+      options: [
+        { ...serverOption(servers.filter((s) => s.onlineModeSwitch)), required: true },
+        { name: 'on', description: 'True: check accounts (the default). False: let anyone with a whitelisted name in', type: 5, required: true },
+      ],
+    },
+    {
       name: 'restart',
       description: 'Admins: restart Minecraft on a server (the world stays)',
       type: 1,
@@ -192,9 +202,9 @@ export function adminCommands(servers: { slug: string; label: string; configurab
   ];
 }
 
-const ADMIN_NAMES = ['budget', 'list', 'check', 'players', 'rollback', 'whitelist', 'kick', 'ban', 'unban', 'op', 'deop', 'sleep', 'restart'];
+const ADMIN_NAMES = ['budget', 'list', 'check', 'players', 'rollback', 'whitelist', 'kick', 'ban', 'unban', 'op', 'deop', 'sleep', 'restart', 'online-mode'];
 // Commands that act on one server, so need one picked when there are several
-const ON_A_SERVER = ['players', 'rollback', 'whitelist', 'kick', 'ban', 'unban', 'op', 'deop', 'sleep', 'restart'];
+const ON_A_SERVER = ['players', 'rollback', 'whitelist', 'kick', 'ban', 'unban', 'op', 'deop', 'sleep', 'restart', 'online-mode'];
 export const isAdminCommand = (name?: string) =>
   ADMIN_NAMES.includes(name ?? '') || gameServers.some((s) => s.configurable && s.slug === name);
 
@@ -241,6 +251,9 @@ export function adminProblem(interaction: AdminInteraction): string | null {
   }
   if (ON_A_SERVER.includes(command ?? '') && !pickedServer(interaction)) {
     return `Pick a server: ${gameServers.map((s) => s.label).join(', ')}.`;
+  }
+  if (command === 'online-mode' && !pickedServer(interaction)?.onlineModeSwitch) {
+    return 'That server can\'t switch account checks.';
   }
   return null;
 }
@@ -481,6 +494,8 @@ export async function runOnServer(interaction: AdminInteraction): Promise<AdminR
 
   const player = option(interaction, 'nickname');
   const command = name === 'whitelist' ? `whitelist-${sub}` : name!;
+  // /online-mode's true or false
+  const accounts = command === 'online-mode' ? { on: option(interaction, 'on') === 'true' } : {};
   // Fresh: a server that just started going to sleep counts as asleep.
   const machine = await findServer(gameServer.hetznerToken, server.hetznerName, 3000, 0);
   const awake = !!machine && !machine.goingToSleep;
@@ -491,7 +506,11 @@ export async function runOnServer(interaction: AdminInteraction): Promise<AdminR
     if (command === 'sleep') return { content: `**${server.label}** ${now} already.` };
     if (command === 'restart') return { content: `**${server.label}** ${now}; \`/wake-up\` starts it fresh.` };
     // Waits on the queue; the agent runs it once Minecraft is up.
-    await send(server, { command, player, reply: null, at: new Date().toISOString() });
+    await send(server, { command, player, ...accounts, reply: null, at: new Date().toISOString() });
+    if (command === 'online-mode') {
+      const to = accounts.on ? 'checks accounts again' : 'lets players in without an account';
+      return { content: `😴 **${server.label}** ${now}; it ${to} once it wakes.` };
+    }
     const verb = {
       'whitelist-add': 'gets added',
       'whitelist-remove': 'comes off the whitelist',
@@ -517,6 +536,7 @@ export async function runOnServer(interaction: AdminInteraction): Promise<AdminR
       send(server, {
         command,
         ...(player ? { player } : {}),
+        ...accounts,
         // The agent edits this reply with the result (the token lasts 15 minutes).
         reply: { applicationId: interaction.application_id, token: interaction.token },
         at: new Date().toISOString(),

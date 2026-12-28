@@ -20,7 +20,7 @@ import {
 } from './admin';
 
 // Slash commands, as registered with Discord (see register.ts).
-export const commandList = (servers: { slug: string; label: string; configurable?: boolean }[]) => [
+export const commandList = (servers: { slug: string; label: string; configurable?: boolean; onlineModeSwitch?: boolean }[]) => [
   { name: 'status', description: "Is this channel's server up, and who is on? Elsewhere: every server.", type: 1 },
   { name: 'wake-up', description: "Wake this channel's server up. Ready in a couple of minutes.", type: 1 },
   ...adminCommands(servers),
@@ -281,7 +281,8 @@ export async function handleCommand(interaction: Interaction): Promise<Reply> {
     case 'op':
     case 'deop':
     case 'sleep':
-    case 'restart': {
+    case 'restart':
+    case 'online-mode': {
       const { content, after } = await runOnServer(interaction);
       return { ...say(content), after };
     }

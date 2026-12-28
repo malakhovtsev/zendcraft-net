@@ -913,15 +913,189 @@ def restart():
         except BlockingIOError:
             return f"⚠️ **{LABEL}** is busy backing up or going to sleep. Try again in a couple of minutes."
         subprocess.run(["systemctl", "restart", "minecraft.service"], check=True)
-        port = int(os.environ.get("GAME_PORT", "21337"))
-        for _ in range(60):
-            time.sleep(5)
-            try:
-                player_count(port)
-                return f"🔄 **{LABEL}** restarted and is answering again."
-            except Exception:  # noqa: BLE001 - still starting
-                pass
+    if answering_again():
+        return f"🔄 **{LABEL}** restarted and is answering again."
     return f"⚠️ **{LABEL}** restarted but Minecraft hasn't answered within 5 minutes."
+
+
+def answering_again():
+    """Waits up to 5 minutes for a (re)started Minecraft to answer."""
+    port = int(os.environ.get("GAME_PORT", "21337"))
+    for _ in range(60):
+        time.sleep(5)
+        try:
+            player_count(port)
+            return True
+        except Exception:  # noqa: BLE001 - still starting
+            pass
+    return False
+
+
+# --- online-mode (/online-mode) -----------------------------------------------
+# Modern servers key players by UUID: their Mojang account's when online-mode
+# is on, one made from the name ("OfflinePlayer:<name>") when it's off. So a
+# switch re-keys every known player, in the lists and in their own files,
+# or the whitelist would turn them away and they'd start from nothing.
+
+# Names' account UUIDs, saved when account checks go off, so going back needs
+# no lookups (and a name someone else has taken since still maps to its owner).
+ACCOUNTS = SERVER_DIR / "zendcraft-accounts.json"
+PLAYER_LISTS = ("whitelist.json", "ops.json", "banned-players.json", "usercache.json")
+UUID_TAG = b"\x0b\x00\x04UUID\x00\x00\x00\x04"  # an entity's own UUID in NBT: an int array of 4
+
+
+def uuid_lists():
+    """Player lists keyed by UUID (1.7.6 on); 1.5.2's are plain names."""
+    return (SERVER_DIR / "whitelist.json").exists()
+
+
+def account_uuid(name):
+    """A name's Mojang account UUID, or None if there's no such account."""
+    import uuid
+
+    request = urllib.request.Request(
+        "https://api.mojang.com/users/profiles/minecraft/" + urllib.parse.quote(name),
+        headers={"User-Agent": "zendcraft (https://zendcraft.net)"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=10) as r:
+            body = r.read()
+    except urllib.error.HTTPError as e:
+        if e.code in (204, 404):
+            return None
+        raise
+    return str(uuid.UUID(json.loads(body)["id"])) if body else None
+
+
+def move_player_files(old, new):
+    """Moves one player's data, stats and advancements from one UUID to
+    another, rewriting the UUID saved inside their data too. A file already
+    at the new UUID is kept aside, never overwritten. True if any moved."""
+    import uuid
+
+    moved = False
+    for kind, extensions in (("data", (".dat", ".dat_old")), ("stats", (".json",)), ("advancements", (".json",))):
+        folder = player_folder(kind)
+        for ext in extensions:
+            src, dst = folder / f"{old}{ext}", folder / f"{new}{ext}"
+            if not src.exists():
+                continue
+            if dst.exists():
+                dst.rename(dst.with_name(f"{dst.name}.before-{int(time.time())}"))
+            if kind == "data":
+                nbt = gzip.decompress(src.read_bytes())
+                nbt = nbt.replace(UUID_TAG + uuid.UUID(old).bytes, UUID_TAG + uuid.UUID(new).bytes)
+                src.write_bytes(gzip.compress(nbt))
+            src.rename(dst)
+            moved = True
+    return moved
+
+
+def plan_accounts(on):
+    """Works the switch out without changing anything: the player lists with
+    every known name's new UUID, the (old, new) pairs whose files move, the
+    account UUIDs to remember, and names left as they were (no account)."""
+    known = json.loads(ACCOUNTS.read_text()) if ACCOUNTS.exists() else {}
+    lists = {f: json.loads((SERVER_DIR / f).read_text() or "[]") for f in PLAYER_LISTS if (SERVER_DIR / f).exists()}
+    target, moves, missing = {}, set(), set()
+    for entries in lists.values():
+        for entry in entries:
+            name, old = str(entry.get("name", "")), str(entry.get("uuid", ""))
+            if not NICKNAME.fullmatch(name) or not old:
+                continue
+            lower = name.lower()
+            if lower not in target:
+                target[lower] = (known.get(lower) or account_uuid(name)) if on else offline_uuid(name)
+            new = target[lower]
+            if not new:
+                missing.add(name)
+                continue
+            if new != old:
+                if not on:
+                    known[lower] = old
+                entry["uuid"] = new
+                moves.add((old, new))
+    return lists, moves, known, sorted(missing, key=str.lower)
+
+
+def write_property(key, value):
+    path = SERVER_DIR / "server.properties"
+    lines = path.read_text().splitlines()
+    for i, line in enumerate(lines):
+        if line.split("=", 1)[0].strip() == key:
+            lines[i] = f"{key}={value}"
+            break
+    else:
+        lines.append(f"{key}={value}")
+    path.write_text("\n".join(lines) + "\n")
+
+
+def set_online_mode(on):
+    """/online-mode: turns account checks on or off, moving every known
+    player over, with Minecraft stopped (which saves the world first)."""
+    if not uuid_lists():
+        return f"⚠️ **{LABEL}** is too old to switch: it never checks accounts."
+    if accounts_checked() == on:
+        return f"**{LABEL}** already {'checks accounts' if on else 'lets players in without an account'}."
+    if ONLINE:
+        return f"⚠️ **{LABEL}** has {len(ONLINE)} on; switch when it's empty."
+    with LOCK.open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return f"⚠️ **{LABEL}** is busy backing up or going to sleep. Try again in a couple of minutes."
+        subprocess.run(["systemctl", "stop", "minecraft.service"], check=True)
+        try:
+            lists, moves, known, missing = plan_accounts(on)
+            for name, entries in lists.items():
+                (SERVER_DIR / name).write_text(json.dumps(entries, indent=2))
+            moved = sum(move_player_files(old, new) for old, new in sorted(moves))
+            if not on:
+                ACCOUNTS.write_text(json.dumps(known))
+            write_property("online-mode", "true" if on else "false")
+        except Exception as e:  # noqa: BLE001 - reported; Minecraft starts again either way
+            log(f"online-mode switch failed: {e}")
+            return f"⚠️ **{LABEL}** couldn't switch ({e}). Check it before anyone plays; the last backup is in /rollback."
+        finally:
+            subprocess.run(["systemctl", "start", "minecraft.service"], check=True)
+    note = f"{moved} player{'' if moved == 1 else 's'} moved over"
+    if missing:
+        note += f"; no account, so they can't join: {', '.join(missing)}"
+    if not answering_again():
+        note += "; Minecraft hasn't answered within 5 minutes"
+    if on:
+        return f"🔒 **{LABEL}** checks accounts again.\n-# {note}"
+    return f"🔓 **{LABEL}** lets players in without an account.\n-# {note}; only the whitelist keeps others out"
+
+
+def edit_whitelist(player, add):
+    """Without account checks, Minecraft's own whitelist add would store an
+    account's UUID (or a lower-cased name's), which the player wouldn't match:
+    the entry is written here with the UUID they'll join with."""
+    path = SERVER_DIR / "whitelist.json"
+    entries = [e for e in json.loads(path.read_text() or "[]") if str(e.get("name", "")).lower() != player.lower()]
+    if add:
+        entries.append({"uuid": offline_uuid(player), "name": player})
+    path.write_text(json.dumps(entries, indent=2))
+    console("whitelist reload")
+
+
+def seen(player):
+    """Whether this server has seen the name (it's in its name cache, or on)."""
+    lower = player.lower()
+    try:
+        cached = {str(p.get("name", "")).lower() for p in json.loads((SERVER_DIR / "usercache.json").read_text())}
+    except Exception:  # noqa: BLE001 - none yet
+        cached = set()
+    return lower in cached or any(n.lower() == lower for n in ONLINE)
+
+
+def unseen_offline(player, verb):
+    """Without account checks, Minecraft can only find a name it has seen;
+    any other would get an account's UUID the player doesn't join with."""
+    if uuid_lists() and not accounts_checked() and not seen(player):
+        return f"⚠️ **{player}** hasn't joined {LABEL} yet; without account checks it can only {verb} players it has seen."
+    return None
 
 
 def accounts_checked():
@@ -939,6 +1113,8 @@ def set_op(player, on):
     if is_op() == on:
         state = "was already" if on else "wasn't"
         return f"**{player}** {state} an operator on {LABEL}."
+    if on and (refusal := unseen_offline(player, "make operators of")):
+        return refusal
     if not send_until(("op " if on else "deop ") + player, lambda: is_op() == on):
         state = "isn't an operator yet" if on else "is still an operator"
         return f"⚠️ Sent to {LABEL}, but {player} {state}."
@@ -960,6 +1136,8 @@ def set_ban(player, on):
     if banned() == on:
         state = "was already" if on else "wasn't"
         return f"**{player}** {state} banned from {LABEL}."
+    if on and (refusal := unseen_offline(player, "ban")):
+        return refusal
     was_on = any(n.lower() == lower for n in ONLINE)
     if not send_until(("ban " if on else "pardon ") + player, lambda: banned() == on):
         state = "isn't banned yet" if on else "is still banned"
@@ -975,6 +1153,8 @@ def run_command(message):
         return start_sleep(message.get("reply"))
     if command == "restart":
         return restart()
+    if command == "online-mode":
+        return set_online_mode(message.get("on") is True)
     if not NICKNAME.fullmatch(player):
         return "⚠️ That isn't a Minecraft nickname."
     lower = player.lower()
@@ -983,16 +1163,23 @@ def run_command(message):
         return set_op(player, command == "op")
     if command in ("ban", "unban"):
         return set_ban(player, command == "ban")
+    offline = uuid_lists() and not accounts_checked()
     if command == "whitelist-add":
         if listed():
             return f"**{player}** was already on {LABEL}'s whitelist."
+        if offline:
+            edit_whitelist(player, add=True)
+            return f"✅ **{player}** is on {LABEL}'s whitelist."
         if send_until(f"whitelist add {player}", listed):
             return f"✅ **{player}** is on {LABEL}'s whitelist."
         return f"⚠️ {LABEL} couldn't add {player}: check the spelling, or try again later."
     if command == "whitelist-remove":
         if not listed():
             return f"**{player}** wasn't on {LABEL}'s whitelist."
-        console(f"whitelist remove {player}")
+        if offline:
+            edit_whitelist(player, add=False)
+        else:
+            console(f"whitelist remove {player}")
         done = wait_for(lambda: not listed())
         on = any(n.lower() == lower for n in ONLINE)
         note = f" They're still on; `/kick` them to make them leave." if done and on else ""

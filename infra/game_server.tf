@@ -71,6 +71,8 @@ locals {
     idleSeconds    = s.idleSeconds
     # Its version, Fabric and mods are set from Discord (/<slug> setup)
     configurable = try(s.configurable, false)
+    # Account checks switch on and off from Discord (/online-mode)
+    onlineModeSwitch = try(s.onlineModeSwitch, false)
     # Where admin commands for it go
     commandQueueUrl = aws_sqs_queue.game_server_commands[slug].url
   }])
