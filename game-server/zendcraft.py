@@ -47,6 +47,10 @@ METADATA = "http://169.254.169.254/hetzner/v1/metadata"
 CONSOLE = Path("/run/minecraft.stdin")  # the server console (minecraft.socket)
 LOCK = Path("/run/zendcraft.lock")  # one backup, sleep or restart at a time
 SLEEP_REPLY = Path("/run/zendcraft-sleep-reply")  # an admin's /sleep reply, for sleep() to edit
+# A wake lasts at most this long, players or not, so a forgotten session (or
+# a stuck timer) can't bill for days. Players get a warning first.
+MAX_SESSION = 12 * 3600
+SESSION_WARNED = STATE / "session-warned"
 OLD_LOG = SERVER_DIR / "server.log"  # before 1.7
 MODERN_LOG = SERVER_DIR / "logs" / "latest.log"  # 1.7 on; rotated at each start
 LOG_OFFSET = STATE / "log-offset"  # how far into server.log has been reported
@@ -1226,6 +1230,25 @@ def idle_check():
     log(f"{players} online, idle {int(idle // 60)} of {limit // 60} min")
     if idle >= limit:
         sleep()
+        return
+
+    # The session limit, counted from boot (this machine's whole life)
+    awake = uptime()
+    if awake >= MAX_SESSION:
+        log(f"Awake {int(awake // 3600)} h: the session limit")
+        announce(f"⏰ **{LABEL}** reached its {MAX_SESSION // 3600} h session limit and is going to sleep.")
+        sleep()
+    elif awake >= MAX_SESSION - 600 and players and not SESSION_WARNED.exists():
+        SESSION_WARNED.touch()
+        try:  # the idle check runs every 5 minutes, so this lands 5-10 minutes ahead
+            console(f"say This server sleeps in about 10 minutes ({MAX_SESSION // 3600} h session limit). Wake it again from Discord.")
+        except Exception as e:  # noqa: BLE001 - the sleep comes anyway
+            log(f"Couldn't warn players: {e}")
+
+
+def uptime():
+    """Seconds since this machine booted."""
+    return float(Path("/proc/uptime").read_text().split()[0])
 
 
 def hetzner(method, path, body=None):

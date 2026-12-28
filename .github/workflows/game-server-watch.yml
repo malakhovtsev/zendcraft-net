@@ -1,0 +1,49 @@
+name: Watch Game Servers
+
+# Every 6 hours: a game server up longer than its session limit (12 h) should
+# have put itself to sleep, so it's probably stuck, and billing. Tells the
+# admins, again on every run until it's gone. Only machine names and hours
+# reach the log.
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Look for stuck servers
+        env:
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+          WEBHOOK: ${{ secrets.DISCORD_ADMIN_WEBHOOK_URL }}
+          LIMIT_HOURS: 13 # the 12 h session limit, plus time to save
+        run: |
+          servers=$(curl -fsS -H "Authorization: Bearer $HCLOUD_TOKEN" \
+            "https://api.hetzner.cloud/v1/servers?label_selector=role%3Dgame-server&per_page=50")
+          # Hetzner's times look like 2026-12-27T21:55:05+00:00
+          jq -c '.servers[] | {slug: (.labels.server // .name), type: .server_type.name,
+            hours: ((now - (.created | sub("\\+00:00$"; "Z") | fromdateiso8601)) / 3600 | floor)}' <<< "$servers" |
+            while read -r s; do
+              slug=$(jq -r .slug <<< "$s")
+              type=$(jq -r .type <<< "$s")
+              hours=$(jq -r .hours <<< "$s")
+              echo "$slug ($type): up $hours h"
+              [ "$hours" -ge "$LIMIT_HOURS" ] || continue
+              label=$(jq -r --arg s "$slug" '.[$s].label // $s' game-server/servers.json)
+              # Hetzner's hourly prices (see docs/game-servers.md); each started hour counts
+              cost=$(jq -rn --arg t "$type" --argjson h "$hours" \
+                '({"cx23": 0.0104, "cx33": 0.016, "cpx21": 0.0601, "cpx31": 0.1178}[$t] // 0.12) * ($h + 1) * 100 | round / 100')
+              msg="⚠️ **$label has been up $hours h**, past its 12 h session limit, so it's probably stuck (about \$$cost so far).
+          -# It bills until it's deleted: try \`/sleep force:True\`, else delete it in Hetzner once its world is backed up."
+              if [ -n "$WEBHOOK" ]; then
+                jq -n --arg c "$msg" '{content: $c, allowed_mentions: {parse: []}}' |
+                  curl -fsS -H 'Content-Type: application/json' -d @- "$WEBHOOK" > /dev/null
+              fi
+            done
