@@ -23,7 +23,7 @@ variable "discord_admin_channel_id" {
 variable "discord_realm_channel_id" {
   description = "ID of the hidden channel with the Bedrock Realm's admin panel (paid-until date, invite link, reminders); empty turns it off"
   type        = string
-  default     = ""
+  default     = "1586907357298958378"
 }
 
 variable "discord_realm_status_channel_id" {
