@@ -44,6 +44,9 @@
   align-items: flex-end;
   gap: 2px;
   height: 16px;
+  /* Bottoms level with the player count's digits (measured: 1px high) */
+  position: relative;
+  top: 1px;
 }
 
 .bar {
