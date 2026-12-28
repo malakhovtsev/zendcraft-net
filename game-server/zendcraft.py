@@ -804,6 +804,48 @@ def server_version(port):
     return fields[2]
 
 
+# --- gamerules (shown on the site) --------------------------------------------
+# A fresh 26.4.1 world's gamerules (world/data/minecraft/game_rules.dat, the
+# file worlds keep them in from 26.x): the site lists only rules a world
+# changed. Older worlds (Classic) keep theirs elsewhere and show none.
+GAME_RULES_ON = set("""
+    advance_time advance_weather allow_entering_nether_using_portals block_drops
+    block_explosion_drop_decay command_block_output command_blocks_work drowning_damage
+    elytra_movement_check ender_pearls_vanish_on_death entity_drops fall_damage
+    fire_damage forgive_dead_players freeze_damage global_sound_events locator_bar
+    log_admin_commands mob_drops mob_explosion_drop_decay mob_griefing
+    natural_health_regeneration player_movement_check projectiles_can_break_blocks pvp
+    raids send_command_feedback show_advancement_messages show_death_messages spawn_mobs
+    spawn_monsters spawn_patrols spawn_phantoms spawn_wandering_traders spawn_wardens
+    spawner_blocks_work spectators_generate_chunks spread_vines tnt_explodes
+    water_source_conversion
+""".split())
+GAME_RULES_OFF = set("""
+    immediate_respawn keep_inventory lava_source_conversion limited_crafting
+    reduced_debug_info tnt_explosion_drop_decay universal_anger
+""".split())
+GAME_RULE_NUMBERS = {"fire_spread_radius_around_player": 128, "max_block_modifications": 32768, "max_command_forks": 65536, "max_command_sequence_length": 65536, "max_entity_cramming": 24, "max_snow_accumulation_height": 1, "players_nether_portal_creative_delay": 0, "players_nether_portal_default_delay": 80, "players_sleeping_percentage": 100, "random_tick_speed": 3, "respawn_radius": 10}
+
+
+def changed_game_rules():
+    """The world's gamerules that differ from a new world's, e.g.
+    {"tnt_explodes": False, "fire_spread_radius_around_player": 0}."""
+    path = SERVER_DIR / "world" / "data" / "minecraft" / "game_rules.dat"
+    if not path.exists():
+        return {}
+    rules = read_nbt(gzip.decompress(path.read_bytes())).get("data", {})
+    changed = {}
+    for key, value in rules.items():
+        name = key.removeprefix("minecraft:")
+        if name in GAME_RULE_NUMBERS:
+            if value != GAME_RULE_NUMBERS[name]:
+                changed[name] = int(value)
+        elif name in GAME_RULES_ON or name in GAME_RULES_OFF:
+            if bool(value) != (name in GAME_RULES_ON):
+                changed[name] = bool(value)
+    return changed
+
+
 def server_info(port):
     """What the site shows about this server, read from the server itself:
     the version it reports, and difficulty and game mode from its settings
@@ -818,8 +860,20 @@ def server_info(port):
         "gameMode": GAME_MODES.get(game_mode, game_mode.upper()),
     }
     mods = sorted(p.stem for p in (SERVER_DIR / "mods").glob("*.jar")) if (SERVER_DIR / "mods").is_dir() else []
+    # Their names from the setup that installed them ("Distant Horizons"),
+    # file names otherwise
+    try:
+        titles = {Path(m["file"]).stem: m["title"] for m in json.loads(INSTALLED_SETUP.read_text()).get("mods", [])}
+    except Exception:  # noqa: BLE001 - no setup (hand-installed mods)
+        titles = {}
+    mods = sorted((titles.get(m) or m for m in mods), key=str.lower)
     if mods:
         info["mods"] = mods
+    try:
+        if rules := changed_game_rules():
+            info["gameRules"] = rules
+    except Exception as e:  # noqa: BLE001 - the rest is still worth publishing
+        log(f"Couldn't read the gamerules: {e}")
     if os.environ.get("SERVER_LOCATION"):  # Hetzner's, e.g. fsn1
         info["location"] = os.environ["SERVER_LOCATION"]
     return info
