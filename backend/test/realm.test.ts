@@ -58,9 +58,10 @@ describe('panel and status', () => {
   });
   it('expired: red, no Join, Realm ended greyed out', () => {
     const r = { until: '2027-01-20', inviteLink: 'https://realms.gg/AbCdEf' };
-    expect(realmPanel(r).content).toContain('🔴 **Realm expired on 20 Jan 2027**');
+    expect(realmPanel(r).content).toContain('🔴 **Realm expired on 21 Jan 2027**');
     expect(realmPanel(r).components[1].components.find((b) => b.custom_id === 'realm:ended')!.disabled).toBe(true);
-    expect(realmStatus(r)).toMatchObject({ content: expect.stringContaining('🔴 **The Realm has expired**'), components: [] });
+    expect(realmStatus(r)).toMatchObject({ content: '🔴 **The Realm has expired**\n-# On 21 Jan 2027; ask an admin if you want it back', components: [] });
+    expect(realmStatus({}).content).toBe('🔴 **The Realm has expired**\n-# Ask an admin if you want it back');
   });
   it('only admins may press', () => {
     expect(isAdmin('8')).toBe(true);

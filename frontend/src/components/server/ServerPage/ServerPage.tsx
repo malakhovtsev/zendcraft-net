@@ -106,12 +106,12 @@ function useRealmStatus(realm: { api: string } | null) {
     if (!api) return;
     fetch(api)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Realm status answered ${r.status}`))))
-      .then(({ active, until, settings }: { active: boolean; until: string | null; settings?: Record<string, string> }) => {
+      .then(({ active, until, expiredOn, settings }: { active: boolean; until: string | null; expiredOn?: string | null; settings?: Record<string, string> }) => {
         setSettings(settings ?? {});
         setStatus(
           active && until
             ? { online: true, playerCount: 0, activeUntil: until }
-            : { online: false, expired: true, playerCount: 0 },
+            : { online: false, expired: true, expiredOn, playerCount: 0 },
         );
       })
       .catch(() => setStatus({ state: 'unavailable', online: false, playerCount: 0 }));

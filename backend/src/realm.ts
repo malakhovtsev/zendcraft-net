@@ -29,6 +29,9 @@ export function addDays(date: string, days: number) {
   return today(new Date(Date.parse(date) + days * 86_400_000));
 }
 
+// The day it expired (or expires): the one after its last paid day.
+export const expiryDay = (until: string) => addDays(until, 1);
+
 // "3 Feb 2027"
 export const longDate = (date: string) =>
   new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
