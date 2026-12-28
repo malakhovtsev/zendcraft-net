@@ -25,3 +25,21 @@ Each server's category has a read-only leaderboard channel (`leaderboardChannelI
 While a server is up, the bot adds 🟢 Online to the end of its Discord category name (`☕ Java Classic 🟢 Online`) and removes it when Minecraft stops. It follows the agent's `up` event (sent once Minecraft answers), any `join` and the `stop` event. Discord allows two renames per channel per 10 minutes, so it shows only up or down; if a rename is refused, the next event puts it right.
 
 The bot needs **Manage Channels** on each category, and on the category only: deny it on the channels inside, so a leaked token could at worst rename or delete the category (its channels survive and can be dragged back; a new category means a new `discordCategoryId` in `servers.json`).
+
+## The Bedrock Realm
+
+A Realm is Microsoft's, and reading it would need an account signed in to Microsoft (an unofficial API, with some risk to whoever signs in). So nothing reads it: its admin keeps its state by hand, and the site and Discord follow that.
+
+* **The panel** ([`realm.ts`](../backend/src/discord/realm.ts)) is one message in a hidden admin channel (`discord_realm_channel_id`), with:
+  * **Paid +1 month**, a month on from the paid-until date (from today if it had run out);
+  * **Set date**, a form for the last paid day;
+  * **Reminder** on or off;
+  * **Invite link**, a form for the Realm's `https://realms.gg/…` link;
+  * **Realm ended**, expired as of yesterday;
+  * a **Change a setting…** dropdown: Achievements, Show Coordinates, Difficulty and Game mode, as the site lists them.
+
+  Only admins can press them, whoever sees the channel.
+* **The status message** in Bedrock's status channel shows 🟢 **The Realm is open** with a **Join** button (the invite link) while it's paid up, and 🔴 **The Realm has expired** after.
+* **The site** shows Active (until the date, on hover) or Expired, and the settings, from `/api/realm`. Its region stays "Automatic" with the Earth flag, since a Realm runs near whoever joins.
+* **Once a day** (EventBridge, 14:00 UTC) the bot redraws both messages, so a date passing shows as Expired, and posts a reminder in the panel's channel 5 days before the paid-until date, once per date.
+
