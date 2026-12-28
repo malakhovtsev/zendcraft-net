@@ -122,7 +122,7 @@ export async function showRealmPanel(r?: RealmRecord) {
   if (statusChannelId()) {
     const id = await keep(statusChannelId(), r.statusMessageId, realmStatus(r));
     if (id) await store.setRealm({ statusMessageId: id });
-    // "🪨 Bedrock: Online 🟢" while it's paid up, like the Java servers' categories.
+    // "Bedrock - Online 🟢" while it's paid up, like the Java servers' categories.
     // Its category is the status channel's; renaming needs Manage Channels there.
     try {
       const { parent_id } = (await discord(`/channels/${statusChannelId()}`)) as { parent_id?: string | null };
