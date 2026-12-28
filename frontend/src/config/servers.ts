@@ -26,7 +26,7 @@ export interface ServerConfig {
   // "This is the main <WORD> server", the word explained on hover
   tagline?: { word: string; hint: string }
   headerImage: string
-  region: { name: string; flag: FlagCode }
+  region: { name: string; flag?: FlagCode }
   status: StatusSource
   // e.g. Version, Difficulty. For a server with `info`, the values it last
   // published replace these, which are only fallbacks.
@@ -73,9 +73,9 @@ export const servers: ServerConfig[] = [
       hint: 'Unlimited blocks, flying and no mobs: just building, in the old city map from 2016 to 2022.',
     },
     headerImage: '/images/header/java-creative.webp',
-    region: { name: 'US East', flag: 'US' },
-    // Hetzner's test server in Ashburn, Virginia, the game server's datacenter.
-    status: { kind: 'live', api: '/api/servers/creative', pingUrl: 'https://ash-speed.hetzner.com/', pingPlace: 'US East' },
+    region: { name: 'Germany', flag: 'DE' },
+    // Hetzner's test server in Falkenstein, the game server's datacenter.
+    status: { kind: 'live', api: '/api/servers/creative', pingUrl: 'https://fsn1-speed.hetzner.com/', pingPlace: 'Germany' },
     details: [['Version', '1.17.1']],
     info: '/info/java-creative.json',
     joinOnDiscord: true,
@@ -115,7 +115,8 @@ export const servers: ServerConfig[] = [
       hint: "The only edition that's always on the newest version and on every platform at the same time.",
     },
     headerImage: '/images/header/bedrock.webp',
-    region: { name: 'US East', flag: 'US' },
+    // A Realm runs near whoever joins, so it has no one region
+    region: { name: 'Automatic' },
     status: { kind: 'paused', reason: 'The Realm is paused for now. Ask on Discord if you want it back.' },
     details: [
       ['Achievements', 'ON'],
