@@ -78,7 +78,7 @@ const ServerStatus = ({ loading, status, showPlayers = true, pingUrl, pingPlace,
       month: 'long',
       timeZone: 'UTC',
     })
-    hint = `Open until at least ${until}. Join it from Realms in Minecraft.`
+    hint = `Open until at least ${until}.`
   } else if (status?.expired) {
     // Red, as Realms shows it
     statusText = 'Expired'
