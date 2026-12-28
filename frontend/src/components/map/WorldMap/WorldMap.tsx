@@ -100,7 +100,16 @@ const WorldMap = ({ tilesUrl, liveUrl, live = false, startRadius, title, onUnava
         noWrap: true,
         errorTileUrl: BLANK, // unexplored areas have no tile
         className: styles.pixelated,
-      }).addTo(map)
+      })
+        // Between whole zoom levels tiles are scaled to fractional sizes, and
+        // the rounding leaves hairline gaps where the dark background shows
+        // as black grid lines. Half a pixel more makes neighbours overlap.
+        .on('tileloadstart', (e: import('leaflet').TileEvent) => {
+          const size = `${meta.tileSize + 0.5}px`
+          e.tile.style.width = size
+          e.tile.style.height = size
+        })
+        .addTo(map)
 
       L.circleMarker(toLatLng(meta.spawn[0], meta.spawn[1]), {
         radius: 6,
