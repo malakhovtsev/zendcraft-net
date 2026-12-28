@@ -73,6 +73,32 @@ interface ServerInfo {
   gameMode?: string
   mods?: string[]
   location?: string // Hetzner's, e.g. fsn1
+  gameRules?: Record<string, boolean | number> // only the ones the world changed
+}
+
+// Gamerules in words: Minecraft's own names, a few made friendlier.
+const RULE_NAMES: Record<string, string> = {
+  tnt_explodes: 'TNT explodes',
+  mob_griefing: 'Mob griefing',
+  advance_weather: 'Weather cycle',
+  advance_time: 'Daylight cycle',
+  fire_spread_radius_around_player: 'Fire spread',
+  spawn_mobs: 'Mob spawning',
+  spawn_monsters: 'Monster spawning',
+  show_death_messages: 'Death messages',
+  keep_inventory: 'Keep inventory',
+  pvp: 'PvP',
+}
+
+function ruleLine([rule, value]: [string, boolean | number]) {
+  const name = RULE_NAMES[rule] ?? rule.charAt(0).toUpperCase() + rule.slice(1).replaceAll('_', ' ')
+  const shown =
+    typeof value === 'boolean'
+      ? value ? 'On' : 'Off'
+      : rule === 'fire_spread_radius_around_player' && value === 0
+        ? 'Off'
+        : String(value)
+  return `${name}: ${shown}`
 }
 
 // The config's details, with the values the server last published.
@@ -92,7 +118,8 @@ function useDetails(server: ServerConfig) {
     'Game mode': info?.gameMode,
   };
   const details = server.details.map(([label, value]): [string, string] => [label, published[label] || value]);
-  return { details, mods: info?.mods ?? [], place: info?.location ? LOCATIONS[info.location] : undefined };
+  const rules = Object.entries(info?.gameRules ?? {}).map(ruleLine).sort();
+  return { details, mods: info?.mods ?? [], rules, place: info?.location ? LOCATIONS[info.location] : undefined };
 }
 
 // A Realm's Active or Expired, read once (it changes on paydays, not minutes).
@@ -135,7 +162,7 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
       : server.status.kind === 'paused'
         ? { online: false, paused: true, playerCount: 0, pausedReason: server.status.reason }
         : liveStatus);
-  const { details, mods, place } = useDetails(server);
+  const { details, mods, rules, place } = useDetails(server);
   // Where it last ran, if it published that (it can move)
   const region = place?.region ?? server.region;
   const RegionFlag = region.flag ? Flag[region.flag] : null;
@@ -187,6 +214,14 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
           {label}: <b>{value}</b>
         </p>
       ))}
+      {rules.length > 0 && (
+        <p>
+          Gamerules:{' '}
+          <Hint text={rules.map((r, i) => <span key={r}>{i > 0 && <br />}{r}</span>)}>
+            <b>Custom</b>
+          </Hint>
+        </p>
+      )}
       {mods.length > 0 && (
         <p>
           Mods:{' '}
