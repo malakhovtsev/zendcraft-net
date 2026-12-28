@@ -90,6 +90,15 @@ const RULE_NAMES: Record<string, string> = {
   pvp: 'PvP',
 }
 
+// A bulleted list for a hover (inside a paragraph, where <ul> can't go).
+function bullets(items: string[]) {
+  return items.map((item) => (
+    <span key={item} className={styles.bullet}>
+      • {item}
+    </span>
+  ))
+}
+
 function ruleLine([rule, value]: [string, boolean | number]) {
   const name = RULE_NAMES[rule] ?? rule.charAt(0).toUpperCase() + rule.slice(1).replaceAll('_', ' ')
   const shown =
@@ -217,7 +226,7 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
       {rules.length > 0 && (
         <p>
           Gamerules:{' '}
-          <Hint text={rules.map((r, i) => <span key={r}>{i > 0 && <br />}{r}</span>)}>
+          <Hint text={bullets(rules)}>
             <b>Custom</b>
           </Hint>
         </p>
@@ -225,8 +234,7 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
       {mods.length > 0 && (
         <p>
           Mods:{' '}
-          {/* One mod a line */}
-          <Hint text={mods.map((m, i) => <span key={m}>{i > 0 && <br />}{m}</span>)}>
+          <Hint text={bullets(mods)}>
             <b>{mods.length}</b>
           </Hint>
         </p>
