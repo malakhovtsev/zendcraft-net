@@ -1,4 +1,5 @@
 import * as store from './store';
+import { hourlyCost } from '../gameServer/prices';
 import { GameEvent, Session } from './types';
 
 const seconds = (start: string, end: string) => Math.round((Date.parse(end) - Date.parse(start)) / 1000);
@@ -33,6 +34,8 @@ export async function applyEvents(server: string, events: GameEvent[]) {
       await store.putStats(server, event.player, event.at, event.stats);
     } else if (event.type === 'death') {
       await store.recordDeath(server, { player: event.player, at: event.at, cause: event.cause });
+    } else if (event.type === 'billed') {
+      await store.recordBilling(server, event.machine, event.hours, event.hours * hourlyCost(event.serverType), event.at);
     } else if (event.type === 'stop') {
       for (const open of online.filter((o) => o.since < event.at)) {
         const blocks = event.blocks?.[open.player];

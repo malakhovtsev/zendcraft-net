@@ -17,6 +17,7 @@ Settings come from /etc/zendcraft/env (root-only), written by cloud-init.
 """
 
 import base64
+import datetime
 import fcntl
 import gzip
 import hashlib
@@ -1253,6 +1254,22 @@ def mark_sleeping(sleeping):
     hetzner("PUT", f"servers/{server_id}", {"labels": labels})
 
 
+def report_billing(server_id):
+    """Tells the site how many hours Hetzner bills for this machine (each
+    started hour, counted to a few minutes past now for the delete), for
+    the monthly wake budget. Never holds up the delete."""
+    if not os.environ.get("GAME_EVENTS_TOKEN"):
+        return
+    try:
+        server = hetzner("GET", f"servers/{server_id}")["server"]
+        created = datetime.datetime.fromisoformat(server["created"].replace("Z", "+00:00")).timestamp()
+        hours = max(1, math.ceil((time.time() + 300 - created) / 3600))
+        send_events([{"type": "billed", "at": now_iso(), "machine": str(server_id), "serverType": server["server_type"]["name"], "hours": hours}])
+        log(f"Reported {hours} billed hour(s)")
+    except Exception as e:  # noqa: BLE001 - the delete matters more
+        log(f"Couldn't report billing: {e}")
+
+
 def sleep():
     log("Going to sleep")
     # Started by an admin's /sleep: tell them how it went.
@@ -1304,6 +1321,7 @@ def sleep():
 
     edit_reply(reply, f"😴 **{LABEL} is asleep.** World saved.")
     server_id = metadata("instance-id")
+    report_billing(server_id)
     action = hetzner("DELETE", f"servers/{server_id}")["action"]
     log(f"Deleting server {server_id} (action {action['id']})")
 

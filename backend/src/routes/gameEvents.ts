@@ -39,6 +39,14 @@ function validEvent(e: unknown): e is GameEvent {
   const { type, player, at, reason, blocks, cause, stats } = e as Record<string, unknown>;
   if (typeof at !== 'string' || Number.isNaN(Date.parse(at))) return false;
   if (type === 'up' || type === 'wake-failed') return true;
+  if (type === 'billed') {
+    const { machine, serverType, hours } = e as Record<string, unknown>;
+    return (
+      typeof machine === 'string' && /^[0-9]{1,20}$/.test(machine) &&
+      typeof serverType === 'string' && /^[a-z0-9]{1,20}$/.test(serverType) &&
+      Number.isInteger(hours) && (hours as number) >= 1 && (hours as number) <= 744
+    );
+  }
   if (type === 'stop') {
     if (blocks === undefined) return true;
     if (typeof blocks !== 'object' || blocks === null || Array.isArray(blocks)) return false;
@@ -61,14 +69,14 @@ router.post('/game-events', express.json({ limit: '64kb' }), async (req, res) =>
   const { server, events } = req.body ?? {};
   if (!SERVERS.has(server)) return res.status(400).json({ error: 'unknown server' });
   if (!Array.isArray(events) || events.length > MAX_EVENTS || !events.every(validEvent)) {
-    return res.status(400).json({ error: `events must be up to ${MAX_EVENTS} join, leave, death, stats, up or stop events` });
+    return res.status(400).json({ error: `events must be up to ${MAX_EVENTS} join, leave, death, stats, up, stop or billed events` });
   }
 
   await applyEvents(server, events);
   // A finished session or a death changes the leaderboard. Never fails the
   // events: the next change refreshes it anyway.
   const config = gameServers.find((s) => s.id === server)!;
-  if (events.some((e: GameEvent) => !['join', 'up', 'wake-failed'].includes(e.type))) {
+  if (events.some((e: GameEvent) => !['join', 'up', 'wake-failed', 'billed'].includes(e.type))) {
     try {
       await refreshLeaderboard(config);
     } catch (err) {

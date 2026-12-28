@@ -17,6 +17,9 @@ import { Death, OnlinePlayer, PlayerStats, Session } from './types';
 //   pk SERVER#java-1.5.2   sk DEATH#<at>#<player>              deaths (since 2026-12)
 //   pk SERVER#java-creative sk STATS#<player>                  Minecraft's own stats (1.7+)
 //   pk SERVER#java-1.5.2   sk PANEL                            the Discord wake panel
+//   pk SERVER#java-modern  sk BILL#<machine id>                one machine's billed hours (once)
+//   pk SERVER#java-modern  sk SPEND#2026-12                    hours and dollars that month
+//   pk CONFIG              sk BUDGET                           the monthly wake budget
 // A session's key is its start time and player, so writing it twice (a
 // replayed event, a re-run import) changes nothing.
 
@@ -172,4 +175,71 @@ export async function updatePanel(server: string, change: PanelRecord, unlessWak
     if (unlessWaking && (err as Error).name === 'ConditionalCheckFailedException') return null;
     throw err;
   }
+}
+
+// --- what the machines cost (the monthly wake budget) ---
+
+// Adds one machine's billed hours to its month, once: a resent report for
+// the same machine changes nothing.
+export async function recordBilling(server: string, machine: string, hours: number, cost: number, at: string) {
+  try {
+    await db.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Put: {
+              TableName: config.table,
+              Item: { pk: pk(server), sk: `BILL#${machine}`, hours, cost, at },
+              ConditionExpression: 'attribute_not_exists(sk)',
+            },
+          },
+          {
+            Update: {
+              TableName: config.table,
+              Key: { pk: pk(server), sk: `SPEND#${at.slice(0, 7)}` },
+              UpdateExpression: 'ADD hours :h, cost :c',
+              ExpressionAttributeValues: { ':h': hours, ':c': cost },
+            },
+          },
+        ],
+      }),
+    );
+  } catch (err) {
+    if ((err as Error).name !== 'TransactionCanceledException') throw err;
+  }
+}
+
+export async function monthSpend(server: string, month: string): Promise<{ hours: number; cost: number }> {
+  const r = await db.send(
+    new QueryCommand({
+      TableName: config.table,
+      KeyConditionExpression: 'pk = :pk AND sk = :sk',
+      ExpressionAttributeValues: { ':pk': pk(server), ':sk': `SPEND#${month}` },
+    }),
+  );
+  const item = r.Items?.[0];
+  return { hours: Number(item?.hours ?? 0), cost: Number(item?.cost ?? 0) };
+}
+
+export async function getBudget(): Promise<number | undefined> {
+  const r = await db.send(
+    new QueryCommand({
+      TableName: config.table,
+      KeyConditionExpression: 'pk = :pk AND sk = :sk',
+      ExpressionAttributeValues: { ':pk': 'CONFIG', ':sk': 'BUDGET' },
+    }),
+  );
+  const v = r.Items?.[0]?.monthlyUsd;
+  return v === undefined ? undefined : Number(v);
+}
+
+export async function setBudget(monthlyUsd: number) {
+  await db.send(
+    new UpdateCommand({
+      TableName: config.table,
+      Key: { pk: 'CONFIG', sk: 'BUDGET' },
+      UpdateExpression: 'SET monthlyUsd = :v',
+      ExpressionAttributeValues: { ':v': monthlyUsd },
+    }),
+  );
 }

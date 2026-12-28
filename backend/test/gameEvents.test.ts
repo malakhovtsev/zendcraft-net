@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   markOnline: vi.fn(),
   recordDeath: vi.fn(),
   putStats: vi.fn(),
+  recordBilling: vi.fn(),
   refreshLeaderboard: vi.fn(),
 }));
 
@@ -23,6 +24,7 @@ vi.mock('../src/sessions/store', () => ({
   markOnline: mocks.markOnline,
   recordDeath: mocks.recordDeath,
   putStats: mocks.putStats,
+  recordBilling: mocks.recordBilling,
 }));
 
 const { default: app } = await import('../src/app');
@@ -86,6 +88,19 @@ describe('POST /api/game-events', () => {
     expect(res.status).toBe(200);
     expect(mocks.putStats).toHaveBeenCalledWith('java-creative', 'Alex', at, stats);
     expect(mocks.refreshLeaderboard).toHaveBeenCalledWith(expect.objectContaining({ id: 'java-creative' }));
+  });
+
+  it('adds a machine\'s billed hours at its type\'s price, without touching the leaderboard', async () => {
+    mocks.refreshLeaderboard.mockReset();
+    const at = '2026-12-28T01:00:00Z';
+    const res = await post({ server: 'java-creative', events: [{ type: 'billed', at, machine: '123456', serverType: 'cx23', hours: 3 }] });
+    expect(res.status).toBe(200);
+    expect(mocks.recordBilling).toHaveBeenCalledWith('java-creative', '123456', 3, expect.closeTo(0.0342, 4), at);
+    expect(mocks.refreshLeaderboard).not.toHaveBeenCalled();
+    for (const bad of [{ hours: 0 }, { hours: 1.5 }, { hours: 1000 }, { machine: 'abc' }, { serverType: 'CX 23' }]) {
+      const e = { type: 'billed', at, machine: '1', serverType: 'cx23', hours: 1, ...bad };
+      expect((await post({ server: 'java-creative', events: [e] })).status).toBe(400);
+    }
   });
 
   it('rejects bad stats', async () => {

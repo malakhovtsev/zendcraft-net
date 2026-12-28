@@ -2,6 +2,7 @@ import { PutParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { getServerStatus } from '../gameServer/status';
 import { findServer } from '../gameServer/hetzner';
 import { findGameServer, GameServerConfig, gameServer, gameServers } from '../config';
+import { budgetCommand, budgetRefusal } from './budget';
 import { updatePanel, WAKE_BUTTON } from './panel';
 import { currentSetup, describe, MemoryGb, Region, resolveSetup, runningVersion, saveSetup, SLUG } from './setup';
 import {
@@ -97,7 +98,7 @@ async function status(interaction: Interaction): Promise<Reply> {
   return say(lines.join('\n'));
 }
 
-type WakeResult = 'started' | 'after-sleep' | 'already' | 'failed';
+type WakeResult = 'started' | 'after-sleep' | 'already' | 'failed' | 'budget';
 
 // Starts the wake workflow (unless it's already up), and shows who woke it
 // on the server's status message. `beforeStart` runs just before.
@@ -109,6 +110,7 @@ async function startWake(
   // Not cached: a server that just started going to sleep must not look awake.
   const machine = await findServer(gameServer.hetznerToken, target.hetznerName, 3000, 0);
   if (machine && !machine.goingToSleep) return 'already';
+  if (await budgetRefusal()) return 'budget';
   await beforeStart?.();
 
   // Same path as the button on GitHub: the workflow builds the server.
@@ -141,6 +143,7 @@ async function wakeUp(interaction: Interaction): Promise<Reply> {
   const result = await startWake(target, interaction.member?.user?.id, () => leaveReplyToken(interaction, target));
   if (result === 'already') return say(`${target.label} is already up.`, true);
   if (result === 'failed') return say("Couldn't start the server. Try again in a minute.", true);
+  if (result === 'budget') return say((await budgetRefusal()) ?? "Couldn't start the server. Try again in a minute.");
   // After a sleep, the workflow waits for it to finish saving first.
   return say(result === 'after-sleep' ? '☀️ **Waking up…** after it finishes saving.' : '☀️ **Waking up…**');
 }
@@ -152,6 +155,7 @@ export async function wakeButton(interaction: Interaction): Promise<string | nul
   const result = await startWake(target, interaction.member?.user?.id);
   if (result === 'already') return `${target.label} is already up or waking.`;
   if (result === 'failed') return "Couldn't start it. Try again in a minute.";
+  if (result === 'budget') return (await budgetRefusal()) ?? "Couldn't start it. Try again in a minute.";
   return null;
 }
 
@@ -262,6 +266,10 @@ export async function handleCommand(interaction: Interaction): Promise<Reply> {
       return say(await list());
     case 'check':
       return say(await check(option(interaction, 'nickname')));
+    case 'budget': {
+      const set = option(interaction, 'set');
+      return say(await budgetCommand(set === '' ? undefined : Number(set)));
+    }
     case 'players':
       return say(await players(pickedServer(interaction)!));
     case 'rollback':

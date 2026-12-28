@@ -43,6 +43,9 @@ vi.mock('@aws-sdk/client-s3', () => ({
   },
 }));
 
+// Wakes are within the monthly budget here (budget.test.ts covers it)
+const budget = vi.hoisted(() => ({ refusal: null as string | null }));
+vi.mock('../src/discord/budget', () => ({ budgetRefusal: async () => budget.refusal, budgetCommand: async () => 'budget' }));
 vi.mock('../src/sessions/store', () => ({
   listOnline: mocks.listOnline,
   listSessions: mocks.listSessions,
@@ -244,6 +247,18 @@ describe('/wake-up', () => {
     expect(fetchSpy!.mock.calls.some(([url]) => String(url).includes('github'))).toBe(true);
     // Asked Hetzner afresh, not from the cache
     expect(mocks.findServer).toHaveBeenCalledWith('hetzner-token', 'zendcraft-classic', 3000, 0);
+  });
+
+  it('refuses past the monthly budget, without starting anything', async () => {
+    mocks.findServer.mockResolvedValue(null);
+    budget.refusal = "**This month's budget is used up** ($3.01 of $3.00).";
+    try {
+      const { edit, fetchSpy } = await run(command('wake-up', ['role-creative'], 'cat-creative'));
+      expect(edit!.content).toContain('budget is used up');
+      expect(fetchSpy!.mock.calls.some(([url]) => String(url).includes('github'))).toBe(false);
+    } finally {
+      budget.refusal = null;
+    }
   });
 
   it('does nothing when the server already exists', async () => {

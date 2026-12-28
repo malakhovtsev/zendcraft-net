@@ -89,6 +89,13 @@ export function adminCommands(servers: { slug: string; label: string; configurab
         ],
       })),
     {
+      name: 'budget',
+      description: "Admins: what this month's wakes cost, against the monthly budget",
+      type: 1,
+      default_member_permissions: ADMINISTRATOR,
+      options: [{ name: 'set', description: 'A new monthly budget, in dollars', type: 10, min_value: 0, max_value: 100 }],
+    },
+    {
       name: 'list',
       description: "Admins: who's on each server right now",
       type: 1,
@@ -185,7 +192,7 @@ export function adminCommands(servers: { slug: string; label: string; configurab
   ];
 }
 
-const ADMIN_NAMES = ['list', 'check', 'players', 'rollback', 'whitelist', 'kick', 'ban', 'unban', 'op', 'deop', 'sleep', 'restart'];
+const ADMIN_NAMES = ['budget', 'list', 'check', 'players', 'rollback', 'whitelist', 'kick', 'ban', 'unban', 'op', 'deop', 'sleep', 'restart'];
 // Commands that act on one server, so need one picked when there are several
 const ON_A_SERVER = ['players', 'rollback', 'whitelist', 'kick', 'ban', 'unban', 'op', 'deop', 'sleep', 'restart'];
 export const isAdminCommand = (name?: string) =>
