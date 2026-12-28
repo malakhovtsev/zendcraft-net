@@ -19,13 +19,13 @@ const idle = (s = 0) => (s % 3600 === 0 ? `${s / 3600} h` : `${Math.round(s / 60
 export const address = (s: GameServerConfig) => (s.port === 25565 ? s.host : `${s.host}:${s.port}`);
 
 // The version the server last published for the site (it reports its own).
-// Hetzner locations as the site shows them
+// Hetzner locations as the site shows them, flag after the name
 const REGIONS: Record<string, string> = {
-  fsn1: '🇩🇪 Germany',
-  nbg1: '🇩🇪 Germany',
-  hel1: '🇫🇮 Finland',
-  ash: '🇺🇸 US East',
-  hil: '🇺🇸 US West',
+  fsn1: 'Germany 🇩🇪',
+  nbg1: 'Germany 🇩🇪',
+  hel1: 'Finland 🇫🇮',
+  ash: 'US East 🇺🇸',
+  hil: 'US West 🇺🇸',
 };
 
 // What the server last published about itself: its version, and where it

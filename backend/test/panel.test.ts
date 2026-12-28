@@ -94,8 +94,8 @@ describe('updating the status message', () => {
 
   it('shows the region with its flag: where it last ran, else servers.json', () => {
     const here = { ...server, location: 'fsn1' };
-    expect(panelMessage(here, {}, 0, '26.4.1').content).toContain('**Version:** 26.4.1\n**Region:** 🇩🇪 Germany\n**IP:**');
-    expect(panelMessage(here, {}, 0, '26.4.1', 'ash').content).toContain('**Region:** 🇺🇸 US East\n');
-    expect(panelMessage(here, {}, 0).content).toContain('**Region:** 🇩🇪 Germany\n**IP:**');
+    expect(panelMessage(here, {}, 0, '26.4.1').content).toContain('**Version:** 26.4.1\n**Region:** Germany 🇩🇪\n**IP:**');
+    expect(panelMessage(here, {}, 0, '26.4.1', 'ash').content).toContain('**Region:** US East 🇺🇸\n');
+    expect(panelMessage(here, {}, 0).content).toContain('**Region:** Germany 🇩🇪\n**IP:**');
   });
 });
