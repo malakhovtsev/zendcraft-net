@@ -95,18 +95,46 @@ function useDetails(server: ServerConfig) {
   return { details, mods: info?.mods ?? [], place: info?.location ? LOCATIONS[info.location] : undefined };
 }
 
+// A Realm's Active or Expired, read once (it changes on paydays, not minutes).
+function useRealmStatus(realm: { api: string } | null) {
+  const [status, setStatus] = useState<ServerStatusData | null>(null);
+  // Its settings as the admin set them in Discord (Achievements, Difficulty…)
+  const [settings, setSettings] = useState<Record<string, string>>({});
+  const api = realm?.api ?? null;
+
+  useEffect(() => {
+    if (!api) return;
+    fetch(api)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Realm status answered ${r.status}`))))
+      .then(({ active, until, settings }: { active: boolean; until: string | null; settings?: Record<string, string> }) => {
+        setSettings(settings ?? {});
+        setStatus(
+          active && until
+            ? { online: true, playerCount: 0, activeUntil: until }
+            : { online: false, expired: true, playerCount: 0 },
+        );
+      })
+      .catch(() => setStatus({ state: 'unavailable', online: false, playerCount: 0 }));
+  }, [api]);
+
+  return { status, settings, loading: api !== null && status === null };
+}
+
 export default function ServerPage({ server }: { server: ServerConfig }) {
   const live = server.status.kind === 'live' ? server.status : null;
   const { status: liveStatus, loading } = useLiveStatus(live?.api ?? null);
   const [pingOverride, setPingOverride] = useState<number | null>(null);
   useEffect(() => setPingOverride(testPing()), []);
 
+  const realm = useRealmStatus(server.status.kind === 'realm' ? server.status : null);
+
   const status: ServerStatusData | null =
-    server.status.kind === 'coming'
+    realm.status ??
+    (server.status.kind === 'coming'
       ? { online: false, comingSoon: true, playerCount: 0 }
       : server.status.kind === 'paused'
         ? { online: false, paused: true, playerCount: 0, pausedReason: server.status.reason }
-        : liveStatus;
+        : liveStatus);
   const { details, mods, place } = useDetails(server);
   // Where it last ran, if it published that (it can move)
   const region = place?.region ?? server.region;
@@ -134,7 +162,7 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
       )}
 
       <ServerStatus
-        loading={live ? loading : false}
+        loading={live ? loading : realm.loading}
         status={status}
         showPlayers={live !== null}
         pingUrl={live ? (place?.pingUrl ?? live.pingUrl) : undefined}
@@ -144,7 +172,7 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
       <p>
         Region: <b>{region.name}</b> {RegionFlag && <RegionFlag />}
       </p>
-      {details.map(([label, value]) => (
+      {details.map(([label, configured]) => [label, realm.settings[label] ?? configured]).map(([label, value]) => (
         <p key={label}>
           {label}: <b>{value}</b>
         </p>

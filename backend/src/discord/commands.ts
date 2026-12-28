@@ -30,8 +30,14 @@ export interface Interaction {
   type: number;
   application_id: string;
   token: string; // lets us edit the reply for 15 minutes, no bot token needed
-  data?: { name: string; custom_id?: string; options?: { name: string; type?: number; value?: string | boolean; options?: { name: string; value?: string | boolean }[] }[] };
-  member?: { roles: string[]; user?: { id: string } };
+  data?: {
+    name: string;
+    custom_id?: string;
+    options?: { name: string; type?: number; value?: string | boolean; options?: { name: string; value?: string | boolean }[] }[];
+    components?: { components: { custom_id: string; value?: string }[] }[]; // a submitted form's fields
+    values?: string[]; // a dropdown's choice
+  };
+  member?: { roles: string[]; user?: { id: string }; permissions?: string };
   channel_id?: string;
   channel?: { parent_id?: string | null }; // the channel's category
 }

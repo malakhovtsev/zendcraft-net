@@ -3,7 +3,7 @@
 // Only what the server can't report itself lives here: version and
 // difficulty are fallbacks until the game server publishes the real values.
 
-export type FlagCode = 'DE' | 'US'
+export type FlagCode = 'DE' | 'US' | 'EARTH'
 
 // How the page learns the server's status.
 export type StatusSource =
@@ -11,6 +11,9 @@ export type StatusSource =
   | { kind: 'live'; api: string; pingUrl: string; pingPlace: string }
   | { kind: 'coming' } // planned, not running yet
   | { kind: 'paused'; reason: string }
+  // A Realm: paid up (Active) or not (Expired, as Realms says), from the
+  // date its admin keeps in Discord
+  | { kind: 'realm'; api: string }
 
 // A server that can move (/modern setup) publishes its Hetzner location;
 // these are what the page shows and pings for each.
@@ -116,12 +119,13 @@ export const servers: ServerConfig[] = [
     },
     headerImage: '/images/header/bedrock.webp',
     // A Realm runs near whoever joins, so it has no one region
-    region: { name: 'Automatic' },
-    status: { kind: 'paused', reason: 'The Realm is paused for now. Ask on Discord if you want it back.' },
+    region: { name: 'Automatic', flag: 'EARTH' },
+    status: { kind: 'realm', api: '/api/realm' },
     details: [
       ['Achievements', 'ON'],
       ['Show Coordinates', 'ON'],
       ['Difficulty', 'EASY'],
+      ['Game mode', 'SURVIVAL'],
     ],
   },
 ]

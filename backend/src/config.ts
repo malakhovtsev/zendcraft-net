@@ -35,8 +35,8 @@ export interface GameServerConfig {
   panelChannelId?: string; // where the bot keeps its status message with the Wake up button
   idleSeconds?: number; // asleep after this long without players
   location?: string; // Hetzner's, from servers.json (a server's setup may move it)
-  configurable?: boolean;
-  onlineModeSwitch?: boolean; // /online-mode can turn its account checks off and on // its version, Fabric and mods are set from Discord (/<slug> setup)
+  configurable?: boolean; // its version, Fabric and mods are set from Discord (/<slug> setup)
+  onlineModeSwitch?: boolean; // /online-mode can turn its account checks off and on
 }
 
 export const gameServers: GameServerConfig[] = process.env.GAME_SERVERS

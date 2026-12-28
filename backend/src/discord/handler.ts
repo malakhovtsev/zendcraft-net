@@ -1,5 +1,6 @@
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { handleCommand, Interaction, quickButton, quickReply, Reply, wakeButton } from './commands';
+import { FORMS, isAdmin, REALM_BUTTON, realmAction, realmDaily, realmForm } from './realm';
 import { isFromDiscord } from './verify';
 
 // Discord gives 3 s for the first answer, and asking Hetzner (Germany) and
@@ -20,6 +21,11 @@ interface FollowUpEvent {
   followUp: Interaction;
 }
 
+// EventBridge, once a day: the Realm panel's redraw and reminder.
+interface DailyEvent {
+  realmDaily: true;
+}
+
 const json = (statusCode: number, body: unknown) => ({
   statusCode,
   headers: { 'content-type': 'application/json' },
@@ -28,8 +34,9 @@ const json = (statusCode: number, body: unknown) => ({
 
 const lambda = new LambdaClient({});
 
-export async function handler(event: UrlEvent | FollowUpEvent) {
+export async function handler(event: UrlEvent | FollowUpEvent | DailyEvent) {
   if ('followUp' in event) return followUp(event.followUp);
+  if ('realmDaily' in event) return realmDaily();
 
   const body = event.isBase64Encoded ? Buffer.from(event.body ?? '', 'base64').toString() : (event.body ?? '');
   const signature = event.headers['x-signature-ed25519'] ?? '';
@@ -41,10 +48,14 @@ export async function handler(event: UrlEvent | FollowUpEvent) {
 
   const interaction = JSON.parse(body) as Interaction;
   if (interaction.type === 1) return json(200, { type: 1 }); // PING, when the endpoint is saved
-  if (interaction.type !== 2 && interaction.type !== 3) return json(400, { error: 'unsupported interaction type' });
+  if (interaction.type < 2 || interaction.type > 5 || interaction.type === 4) {
+    return json(400, { error: 'unsupported interaction type' });
+  }
 
-  // 2: a slash command; 3: a button (the Wake up on a status message)
-  const quick = interaction.type === 3 ? quickButton(interaction) : quickReply(interaction);
+  // 2: a slash command; 3: a button (Wake up, or the Realm panel's); 5: a form sent (the Realm's date)
+  const realm = (interaction.data?.custom_id ?? '').startsWith(REALM_BUTTON);
+  if (interaction.type === 5 && !realm) return json(400, { error: 'unknown form' });
+  const quick = realm ? quickRealm(interaction) : interaction.type === 3 ? quickButton(interaction) : quickReply(interaction);
   if (quick) return json(200, quick);
 
   await lambda.send(
@@ -54,13 +65,38 @@ export async function handler(event: UrlEvent | FollowUpEvent) {
       Payload: JSON.stringify({ followUp: interaction } satisfies FollowUpEvent),
     }),
   );
-  // A button press changes the message itself, so no "thinking..." (6)
-  return json(200, { type: interaction.type === 3 ? 6 : 5 });
+  // A button press (or form) changes the message itself, so no "thinking..." (6)
+  return json(200, { type: interaction.type === 2 ? 5 : 6 });
+}
+
+// The Realm panel: admins only, and Set date opens its form at once.
+function quickRealm(interaction: Interaction) {
+  if (!isAdmin(interaction.member?.permissions)) {
+    return { type: 4, data: { content: 'Only admins can change the Realm.', flags: 64 } };
+  }
+  // Set date and Invite link open their form at once
+  const action = (interaction.data?.custom_id ?? '').slice(REALM_BUTTON.length);
+  if (interaction.type === 3 && FORMS.includes(action)) return realmForm(action);
+  return null;
 }
 
 const FAILED = 'Something went wrong. Try again in a minute.';
 
 async function followUp(interaction: Interaction) {
+  const id = interaction.data?.custom_id ?? '';
+  if (id.startsWith(REALM_BUTTON)) {
+    let note: string | null;
+    try {
+      // A form's field, or the dropdown's choice
+      const text = interaction.data?.components?.[0]?.components?.[0]?.value ?? interaction.data?.values?.[0];
+      note = await realmAction(id.slice(REALM_BUTTON.length), text);
+    } catch (err) {
+      console.error('Realm panel failed', err);
+      note = FAILED;
+    }
+    if (note) await privateMessage(interaction, note);
+    return;
+  }
   if (interaction.type === 3) {
     let refusal: string | null;
     try {

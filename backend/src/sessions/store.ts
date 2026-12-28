@@ -20,6 +20,7 @@ import { Death, OnlinePlayer, PlayerStats, Session } from './types';
 //   pk SERVER#java-modern  sk BILL#<machine id>                one machine's billed hours (once)
 //   pk SERVER#java-modern  sk SPEND#2026-12                    hours and dollars that month
 //   pk CONFIG              sk BUDGET                           the monthly wake budget
+//   pk CONFIG              sk REALM                            the Bedrock Realm's paid-until date
 // A session's key is its start time and player, so writing it twice (a
 // replayed event, a re-run import) changes nothing.
 
@@ -240,6 +241,56 @@ export async function setBudget(monthlyUsd: number) {
       Key: { pk: 'CONFIG', sk: 'BUDGET' },
       UpdateExpression: 'SET monthlyUsd = :v',
       ExpressionAttributeValues: { ':v': monthlyUsd },
+    }),
+  );
+}
+
+// The Bedrock Realm, kept by hand from Discord: Microsoft's Realms API would
+// need an account signed in, so the date comes from the admin who pays.
+export interface RealmRecord {
+  until?: string; // paid until (yyyy-mm-dd, inclusive)
+  reminder?: boolean; // remind before it runs out (on unless turned off)
+  remindedFor?: string; // the date already reminded about
+  panelMessageId?: string; // the admin panel in its hidden channel
+  inviteLink?: string; // https://realms.gg/<code>, for the Join button
+  statusMessageId?: string; // the public status message in the Bedrock channel
+  settings?: Record<string, string>; // Achievements, Difficulty… as the site lists them
+}
+
+export async function getRealm(): Promise<RealmRecord> {
+  const r = await db.send(
+    new QueryCommand({
+      TableName: config.table,
+      KeyConditionExpression: 'pk = :pk AND sk = :sk',
+      ExpressionAttributeValues: { ':pk': 'CONFIG', ':sk': 'REALM' },
+    }),
+  );
+  const { until, reminder, remindedFor, panelMessageId, inviteLink, statusMessageId, settings } = (r.Items?.[0] ?? {}) as RealmRecord;
+  return { until, reminder, remindedFor, panelMessageId, inviteLink, statusMessageId, settings };
+}
+
+// Sets the given fields; null removes one.
+export async function setRealm(changes: { [K in keyof RealmRecord]?: RealmRecord[K] | null }) {
+  const set: string[] = [];
+  const remove: string[] = [];
+  const values: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(changes)) {
+    if (value === undefined) continue;
+    if (value === null) remove.push(key);
+    else {
+      set.push(`${key} = :${key}`);
+      values[`:${key}`] = value;
+    }
+  }
+  if (!set.length && !remove.length) return;
+  await db.send(
+    new UpdateCommand({
+      TableName: config.table,
+      Key: { pk: 'CONFIG', sk: 'REALM' },
+      UpdateExpression: [set.length && `SET ${set.join(', ')}`, remove.length && `REMOVE ${remove.join(', ')}`]
+        .filter(Boolean)
+        .join(' '),
+      ...(set.length ? { ExpressionAttributeValues: values } : {}),
     }),
   );
 }
