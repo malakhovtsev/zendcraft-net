@@ -11,9 +11,9 @@ import { commandList } from './commands';
 const servers = Object.entries(
   JSON.parse(readFileSync(join(__dirname, '../../../game-server/servers.json'), 'utf8')) as Record<
     string,
-    { label: string; configurable?: boolean }
+    { label: string; configurable?: boolean; onlineModeSwitch?: boolean }
   >,
-).map(([slug, s]) => ({ slug, label: s.label, configurable: s.configurable }));
+).map(([slug, s]) => ({ slug, label: s.label, configurable: s.configurable, onlineModeSwitch: s.onlineModeSwitch }));
 
 const APP_ID = process.env.DISCORD_APP_ID || '1585920994466467862';
 const ENDPOINT = process.env.DISCORD_ENDPOINT || 'https://zendcraft.net/api/discord/interactions';
