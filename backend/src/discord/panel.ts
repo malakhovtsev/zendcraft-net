@@ -45,12 +45,18 @@ async function publishedInfo(server: GameServerConfig): Promise<{ version?: stri
 // Words and colours as on the site: green online, orange off, red broken.
 export function panelMessage(server: GameServerConfig, p: PanelRecord, online: number, version?: string, location?: string) {
   const region = REGIONS[location ?? server.location ?? ''];
-  const about = [version && `[Java ${version}]`, region].filter(Boolean).join(' ');
-  // How to join is always there: people copy it while it's still waking up.
-  const ip =
-    (about ? `${about}\n` : '') +
-    `**IP:** \`${address(server)}\`` +
-    (server.port === 25565 ? '' : "\n-# Custom port for security reasons on older versions, don't share");
+  // A list like the site's: version, region, then how to join (always
+  // there: people copy it while it's still waking up) with the port's note.
+  const ip = [
+    version && `**Version:** ${version}`,
+    region && `**Region:** ${region}`,
+    `**IP:** \`${address(server)}\``,
+    server.port !== 25565 && "-# Custom port for security reasons on older versions, don't share",
+    // Discord trims trailing blank lines; an invisible one spaces the buttons.
+    '\u200b',
+  ]
+    .filter(Boolean)
+    .join('\n');
   const notes: string[] = [];
   const by = p.wokeBy && p.wokeAt ? `<@${p.wokeBy}> ${when(p.wokeAt)}` : '';
   let state: string;
