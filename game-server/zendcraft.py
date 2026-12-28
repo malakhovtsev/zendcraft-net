@@ -424,8 +424,16 @@ def metadata(path):
         return r.read().decode().strip()
 
 
-def ddns():
-    ip = metadata("public-ipv4")
+# Where a sleeping server's name points: an address reserved for
+# documentation (RFC 5737), never anyone's machine. Hetzner hands freed
+# addresses to new servers, so a name left on its last address could lead
+# players into another server's world (it once sent modern.zendcraft.net
+# and java.zendcraft.net to Creative).
+PARKED_IP = "192.0.2.1"
+
+
+def ddns(ip=None):
+    ip = ip or metadata("public-ipv4")
     query = urllib.parse.urlencode(
         {
             "host": env("DDNS_HOST"),
@@ -1560,6 +1568,12 @@ def sleep():
             send_events([{"type": "stop", "at": now_iso()}])
         except Exception as e:  # noqa: BLE001 - not worth staying awake for
             log(f"Couldn't report the stop: {e}")
+
+    # Its name stops pointing here before the address can go to someone else.
+    try:
+        ddns(PARKED_IP)
+    except Exception as e:  # noqa: BLE001 - the next wake points it back anyway
+        log(f"Couldn't park the DNS name: {e}")
 
     edit_reply(reply, f"😴 **{LABEL} is asleep.** World saved.")
     server_id = metadata("instance-id")
