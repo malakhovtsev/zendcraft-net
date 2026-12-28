@@ -2,12 +2,12 @@ import { GameServerConfig } from '../config';
 import { botConfigured, discord } from './botApi';
 
 // A mark after a server's Discord category name while it's up
-// ("☕ Classic [Online 🟢]"), nothing otherwise. Discord allows two renames per
+// ("Classic - Online 🟢"), nothing otherwise. Discord allows two renames per
 // channel per 10 minutes, so it follows only up/down, never player counts.
 // Needs Manage Channels on the category (and only there).
 
-const DOT = ' [Online 🟢]';
-const OLD = [DOT, ' 🟢 Online', ' 🟢 Live', ' 🟢']; // earlier marks, removed too
+const DOT = ' - Online 🟢';
+const OLD = [DOT, ': Online 🟢', ' [Online 🟢]', ' 🟢 Online', ' 🟢 Live', ' 🟢']; // earlier marks, removed too
 
 export async function setLiveDot(server: GameServerConfig, live: boolean) {
   if (!server.discordCategoryId) return;
