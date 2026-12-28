@@ -2,3 +2,9 @@
   padding: 2rem;
   text-align: center;
 }
+
+/* One item a line in a hover's list. */
+.bullet {
+  display: block;
+  text-align: left;
+}
