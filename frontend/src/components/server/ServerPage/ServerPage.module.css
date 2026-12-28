@@ -2,9 +2,3 @@
   padding: 2rem;
   text-align: center;
 }
-
-/* A quiet line under another, like Discord's small grey text */
-.note {
-  font-size: 0.8em;
-  opacity: 0.6;
-}
