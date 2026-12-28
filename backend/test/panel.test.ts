@@ -28,12 +28,14 @@ describe('status message', () => {
     expect(m.components[0].components[0]).toMatchObject({ disabled: true, style: 2 });
   });
 
-  it('up: players and the idle time, no button', () => {
+  it('up: players and the idle time, only the page link', () => {
     const m = panelMessage(server, { state: 'up', ...woke }, 2, '1.17.1');
     expect(m.content).toBe(
       `🟢 **Online** · 2 players\n-# Woken by <@123> <t:1798365600:R> · sleeps after 30 min without players${ip}`,
     );
-    expect(m.components).toEqual([]);
+    expect(m.components[0].components).toEqual([
+      expect.objectContaining({ style: 5, label: 'Server page', url: expect.stringMatching(/^https:\/\/zendcraft\.net\/\w+\/$/) }),
+    ]);
     expect(panelMessage(server, { state: 'up' }, 1).content).toContain('· 1 player');
   });
 

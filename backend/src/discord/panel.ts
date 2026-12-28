@@ -78,24 +78,17 @@ export function panelMessage(server: GameServerConfig, p: PanelRecord, online: n
   // that fails (or is cancelled) reports wake-failed, which brings it back,
   // and /wake-up still works.
   const waking = p.state === 'waking';
-  const components =
-    p.state === 'up'
-      ? []
-      : [
-          {
-            type: 1,
-            components: [
-              {
-                type: 2,
-                style: waking ? 2 : 3,
-                label: 'Wake up',
-                emoji: { name: '☀️' },
-                custom_id: WAKE_BUTTON + server.slug,
-                disabled: waking,
-              },
-            ],
-          },
-        ];
+  const wake = {
+    type: 2,
+    style: waking ? 2 : 3,
+    label: 'Wake up',
+    emoji: { name: '☀️' },
+    custom_id: WAKE_BUTTON + server.slug,
+    disabled: waking,
+  };
+  // Always there: the site's page has the details (map, mods, gamerules).
+  const page = { type: 2, style: 5, label: 'Server page', url: `https://zendcraft.net/${server.slug}/` };
+  const components = [{ type: 1, components: p.state === 'up' ? [page] : [wake, page] }];
   return { content, components, allowed_mentions: { parse: [] } };
 }
 
