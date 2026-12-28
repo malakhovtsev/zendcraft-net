@@ -51,7 +51,7 @@ describe('panel and status', () => {
   it('paid up: days left, Join with the invite link', () => {
     const r = { until: '2027-02-03', inviteLink: 'https://realms.gg/AbCdEf' };
     expect(realmPanel(r).content).toBe(
-      '🟢 **Realm paid until 3 Feb 2027**\n-# 5 days left · reminder 5 days before\n-# Achievements on · Show Coordinates on · Difficulty Easy · Game mode Survival',
+      '🟢 **Realm paid until 3 Feb 2027**\n-# 5 days left · reminder 5 days before\n- Achievements: **On**\n- Show Coordinates: **On**\n- Difficulty: **Easy**\n- Game mode: **Survival**',
     );
     expect(realmStatus(r).content).toContain('🟢 **The Realm is open**');
     expect(realmStatus(r).components[0].components[0]).toMatchObject({ style: 5, label: 'Join', url: 'https://realms.gg/AbCdEf' });

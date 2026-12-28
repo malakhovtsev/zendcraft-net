@@ -46,9 +46,10 @@ export function realmPanel(r: RealmRecord, on = today()) {
     style,
     disabled,
   });
-  content += `\n-# ${Object.entries(settings)
-    .map(([name, value]) => `${name} ${value === 'ON' || value === 'OFF' ? value.toLowerCase() : nice(value)}`)
-    .join(' · ')}`;
+  // One setting a line
+  content += Object.entries(settings)
+    .map(([name, value]) => `\n- ${name}: **${nice(value)}**`)
+    .join('');
   // One option per setting's other values (a dropdown holds up to 25)
   const options = Object.entries(REALM_SETTINGS).flatMap(([name, values]) =>
     values
