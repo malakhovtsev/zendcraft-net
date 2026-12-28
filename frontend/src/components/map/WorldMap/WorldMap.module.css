@@ -109,3 +109,10 @@
   image-rendering: pixelated;
   box-shadow: 2px 2px 0 #000;
 }
+
+/* Tiles overlap by half a pixel (see WorldMap.tsx) to hide seams. Leaflet
+   draws tiles with plus-lighter blending, which brightens any overlap into a
+   white grid; normal drawing just covers the neighbour's edge. */
+.frame :global(.leaflet-container img.leaflet-tile) {
+  mix-blend-mode: normal;
+}
