@@ -20,6 +20,9 @@ export type StatusSource =
 export const LOCATIONS: Record<string, { region: ServerConfig['region']; pingUrl: string; pingPlace: string }> = {
   fsn1: { region: { name: 'Germany', flag: 'DE' }, pingUrl: 'https://fsn1-speed.hetzner.com/', pingPlace: 'Germany' },
   ash: { region: { name: 'US East', flag: 'US' }, pingUrl: 'https://ash-speed.hetzner.com/', pingPlace: 'US East' },
+  // Where a wake lands when Falkenstein has no machine free
+  nbg1: { region: { name: 'Germany', flag: 'DE' }, pingUrl: 'https://nbg1-speed.hetzner.com/', pingPlace: 'Germany' },
+  hel1: { region: { name: 'Finland' }, pingUrl: 'https://hel1-speed.hetzner.com/', pingPlace: 'Finland' },
 }
 
 export interface ServerConfig {

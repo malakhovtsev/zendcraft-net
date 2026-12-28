@@ -137,17 +137,35 @@ jobs:
             fi
           fi
 
-          # The server downloads the agent at this exact commit and checks it.
-          AGENT_COMMIT="$GITHUB_SHA" python3 game-server/render-user-data.py "$SERVER" > "$RUNNER_TEMP/user-data"
-          hcloud server create \
-            --name "$SERVER_NAME" \
-            --type "$SERVER_TYPE" \
-            --location "$SERVER_LOCATION" \
-            --image "$SERVER_IMAGE" \
-            --ssh-key "$SSH_KEY" \
-            --label role=game-server \
-            --label server="$SERVER" \
-            --user-data-from-file "$RUNNER_TEMP/user-data"
+          # Hetzner sometimes has no machine of a type free in a location
+          # (resource_unavailable). In Germany, try its other European sites
+          # at the same price; the server says where it ended up (location).
+          case "$SERVER_LOCATION" in
+            fsn1) tries="fsn1 nbg1 hel1" ;;
+            *) tries="$SERVER_LOCATION" ;;
+          esac
+          for where in $tries; do
+            # The server downloads the agent at this exact commit and checks it.
+            AGENT_COMMIT="$GITHUB_SHA" SERVER_LOCATION="$where" \
+              python3 game-server/render-user-data.py "$SERVER" > "$RUNNER_TEMP/user-data"
+            if out=$(hcloud server create \
+              --name "$SERVER_NAME" \
+              --type "$SERVER_TYPE" \
+              --location "$where" \
+              --image "$SERVER_IMAGE" \
+              --ssh-key "$SSH_KEY" \
+              --label role=game-server \
+              --label server="$SERVER" \
+              --user-data-from-file "$RUNNER_TEMP/user-data" 2>&1); then
+              echo "$out"
+              [ "$where" = "$SERVER_LOCATION" ] || echo "No $SERVER_TYPE free in $SERVER_LOCATION, so it runs in $where"
+              exit 0
+            fi
+            echo "$out" >&2
+            grep -q resource_unavailable <<< "$out" || exit 1
+          done
+          echo "No $SERVER_TYPE free in any of: $tries" >&2
+          exit 1
 
       - name: Wait for Minecraft
         id: wait
