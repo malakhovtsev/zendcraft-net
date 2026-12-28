@@ -110,7 +110,7 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
   const { details, mods, place } = useDetails(server);
   // Where it last ran, if it published that (it can move)
   const region = place?.region ?? server.region;
-  const RegionFlag = Flag[region.flag];
+  const RegionFlag = region.flag ? Flag[region.flag] : null;
   // A map that can't be loaded (none drawn yet, e.g. a new world) isn't shown
   const [mapMissing, setMapMissing] = useState(false);
   const hideMap = useCallback(() => setMapMissing(true), []);
@@ -142,7 +142,7 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
         testPing={live ? pingOverride : null}
       />
       <p>
-        Region: <b>{region.name}</b> <RegionFlag />
+        Region: <b>{region.name}</b> {RegionFlag && <RegionFlag />}
       </p>
       {details.map(([label, value]) => (
         <p key={label}>
