@@ -1,3 +1,4 @@
+import { LAMP_OFF, LAMP_ON } from './format';
 import { PutParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { getServerStatus } from '../gameServer/status';
 import { findServer } from '../gameServer/hetzner';
@@ -86,14 +87,14 @@ async function statusLine(server: GameServerConfig): Promise<string> {
   switch (state) {
     case 'online': {
       const players = ping!.playersOnline;
-      return `🟢 ${name} is up · ${players === 0 ? 'nobody on' : `${players} playing`}`;
+      return `${LAMP_ON} ${name} is up · ${players === 0 ? 'nobody on' : `${players} playing`}`;
     }
     case 'waking':
-      return `⏳ ${name} is waking up…`;
+      return `${LAMP_OFF} ${name} is waking up…`;
     case 'sleeping':
-      return `😴 ${name} is asleep · \`/wake-up\` to start`;
+      return `${LAMP_OFF} ${name} is asleep · \`/wake-up\` to start`;
     default:
-      return `🔴 ${name} isn't answering`;
+      return `${LAMP_OFF} ${name} isn't answering`;
   }
 }
 

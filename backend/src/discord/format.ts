@@ -2,6 +2,12 @@
 // (whose image has only production dependencies) can use it without pulling
 // in the bot's AWS clients.
 
+// The site's status lamps, uploaded as the bot's own emojis (Discord's
+// application emojis, so they work in any server). Lit while it's up or
+// open, unlit otherwise; the words beside it say which.
+export const LAMP_ON = '<:lamp_on:1587248672603901963>';
+export const LAMP_OFF = '<:lamp_off:1587248674084225024>';
+
 export function duration(seconds: number) {
   const minutes = Math.max(1, Math.round(seconds / 60));
   if (minutes < 60) return `${minutes} min`;

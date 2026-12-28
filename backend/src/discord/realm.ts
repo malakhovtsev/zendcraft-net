@@ -1,3 +1,4 @@
+import { LAMP_OFF, LAMP_ON } from './format';
 import { addDays, addMonth, daysLeft, expiryDay, isActive, longDate, parseDate, REALM_SETTINGS, realmSettings, today } from '../realm';
 import * as store from '../sessions/store';
 import { RealmRecord } from '../sessions/store';
@@ -84,10 +85,10 @@ export function realmPanel(r: RealmRecord, on = today()) {
 export function realmStatus(r: RealmRecord, on = today()) {
   if (!isActive(r.until, on)) {
     const since = r.until ? `On ${longDate(expiryDay(r.until))}; ask` : 'Ask';
-    return { content: `🔴 **The Realm has expired**\n-# ${since} an admin if you want it back`, components: [], allowed_mentions: { parse: [] } };
+    return { content: `${LAMP_OFF} **The Realm has expired**\n-# ${since} an admin if you want it back`, components: [], allowed_mentions: { parse: [] } };
   }
   return {
-    content: `🟢 **The Realm is open**\n-# Paid until ${longDate(r.until!)}`,
+    content: `${LAMP_ON} **The Realm is open**\n-# Paid until ${longDate(r.until!)}`,
     components: r.inviteLink
       ? [{ type: 1, components: [{ type: 2, style: 5, label: 'Join', url: r.inviteLink }] }]
       : [],
