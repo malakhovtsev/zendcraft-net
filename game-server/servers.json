@@ -9,7 +9,7 @@
     "dnsHost": "java",
     "javaPackage": "openjdk-8-jre-headless",
     "memory": { "min": "1G", "max": "2G" },
-    "idleSeconds": 7200,
+    "idleSeconds": 1800,
     "discord": { "categoryId": "1389001045300088832", "wakeRoleId": "1389000775077855292",
       "leaderboardChannelId": "1586665087496888340",
       "panelChannelId": "1586651026176475187" }
@@ -41,7 +41,7 @@
     "dnsHost": "modern",
     "javaPackage": "openjdk-25-jre-headless",
     "memory": { "min": "2G", "max": "6G" },
-    "idleSeconds": 3600,
+    "idleSeconds": 1800,
     "discord": { "categoryId": "1586859222820454553", "wakeRoleId": "1586859320975564951",
       "leaderboardChannelId": "1586859763273048285",
       "panelChannelId": "1586859740934185040" },
