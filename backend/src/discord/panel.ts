@@ -1,11 +1,11 @@
-import { LAMP_OFF, LAMP_ON, LEVER } from './format';
+import { BELL, LAMP_OFF, LAMP_ON } from './format';
 import { GameServerConfig } from '../config';
 import * as store from '../sessions/store';
 import { PanelRecord } from '../sessions/store';
 import { botConfigured, discord } from './botApi';
 
 // One message per server in its read-only status channel, kept up to date:
-//   (unlit lamp) **Sleeping**           [(lever) Wake up] [Server page]
+//   (unlit lamp) **Sleeping**           [(bell) Wake up] [Server page]
 //   -# Last woken by @someone 3 days ago
 // The button wakes it (see wakeButton in commands.ts); game events and the
 // wake workflow move it along. Names are Discord mentions that never ping,
@@ -90,7 +90,7 @@ export function panelMessage(server: GameServerConfig, p: PanelRecord, online: n
     type: 2,
     style: waking ? 2 : 3,
     label: 'Wake up',
-    emoji: LEVER,
+    emoji: BELL,
     custom_id: WAKE_BUTTON + server.slug,
     disabled: waking,
   };
