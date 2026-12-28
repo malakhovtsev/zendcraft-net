@@ -56,15 +56,15 @@ describe('panel and status', () => {
     expect(realmPanel(r).content).toBe(
       '🟢 **Realm paid until 3 Feb 2027**\n-# 5 days left · reminder 5 days before\n- Achievements: **On**\n- Show Coordinates: **On**\n- Difficulty: **Easy**\n- Game mode: **Survival**',
     );
-    expect(realmStatus(r).content).toContain('🟢 **The Realm is open**');
+    expect(realmStatus(r).content).toContain('<:lamp_on:1587248672603901963> **The Realm is open**');
     expect(realmStatus(r).components[0].components[0]).toMatchObject({ style: 5, label: 'Join', url: 'https://realms.gg/AbCdEf' });
   });
   it('expired: red, no Join, Realm ended greyed out', () => {
     const r = { until: '2027-01-20', inviteLink: 'https://realms.gg/AbCdEf' };
     expect(realmPanel(r).content).toContain('🔴 **Realm expired on 21 Jan 2027**');
     expect(realmPanel(r).components[1].components.find((b) => b.custom_id === 'realm:ended')!.disabled).toBe(true);
-    expect(realmStatus(r)).toMatchObject({ content: '🔴 **The Realm has expired**\n-# On 21 Jan 2027; ask an admin if you want it back', components: [] });
-    expect(realmStatus({}).content).toBe('🔴 **The Realm has expired**\n-# Ask an admin if you want it back');
+    expect(realmStatus(r)).toMatchObject({ content: '<:lamp_off:1587248674084225024> **The Realm has expired**\n-# On 21 Jan 2027; ask an admin if you want it back', components: [] });
+    expect(realmStatus({}).content).toBe('<:lamp_off:1587248674084225024> **The Realm has expired**\n-# Ask an admin if you want it back');
   });
   it('only admins may press', () => {
     expect(isAdmin('8')).toBe(true);

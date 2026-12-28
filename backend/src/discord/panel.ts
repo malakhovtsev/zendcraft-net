@@ -1,3 +1,4 @@
+import { LAMP_OFF, LAMP_ON } from './format';
 import { GameServerConfig } from '../config';
 import * as store from '../sessions/store';
 import { PanelRecord } from '../sessions/store';
@@ -62,19 +63,19 @@ export function panelMessage(server: GameServerConfig, p: PanelRecord, online: n
   let state: string;
   switch (p.state) {
     case 'waking':
-      state = '🟠 **Waking up…**';
+      state = `${LAMP_OFF} **Waking up…**`;
       if (by) notes.push(`Woken by ${by}`);
       break;
     case 'up':
-      state = `🟢 **Online** · ${online} ${online === 1 ? 'player' : 'players'}`;
+      state = `${LAMP_ON} **Online** · ${online} ${online === 1 ? 'player' : 'players'}`;
       notes.push(`${by ? `Woken by ${by} · ` : ''}sleeps after ${idle(server.idleSeconds)} without players`);
       break;
     case 'failed':
-      state = "🔴 **Didn't start**";
+      state = `${LAMP_OFF} **Didn't start**`;
       notes.push('Try again in a few minutes');
       break;
     default:
-      state = '🟠 **Sleeping**';
+      state = `${LAMP_OFF} **Sleeping**`;
       if (by) notes.push(`Last woken by ${by}`);
   }
   // Two blocks: the state with its note (who woke it...) right under it,
