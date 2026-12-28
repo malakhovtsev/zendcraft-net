@@ -1,3 +1,4 @@
+import { LAMP_ON } from '../src/discord/format';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -181,7 +182,7 @@ describe('/status', () => {
     expect(first).toEqual({ type: 5 });
     expect(mocks.lambdaSend.mock.calls[0][0].input.InvocationType).toBe('Event');
     expect(edit!.url).toBe('https://discord.com/api/v10/webhooks/app-1/interaction-token/messages/@original');
-    expect(edit!.content).toBe('<:lamp_on:1587248672603901963> **Classic** is up · 2 playing');
+    expect(edit!.content).toBe(`${LAMP_ON} **Classic** is up · 2 playing`);
     expect(mocks.getServerStatus.mock.calls[0][0].server.slug).toBe('classic');
   });
 
