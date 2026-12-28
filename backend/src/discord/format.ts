@@ -7,9 +7,10 @@
 // open, unlit otherwise; the words beside it say which.
 export const LAMP_ON = '<:lamp_on:1587248672603901963>';
 export const LAMP_OFF = '<:lamp_off:1587248674084225024>';
-// A lever (it lights the lamp) for the Wake up button: backend/emojis/lever.png,
-// hand-drawn pixel art, like the site's lamps (no game textures).
-export const LEVER = { id: '1587252156866760845', name: 'lever' };
+// A bell (villagers ring one to wake the village) for the Wake up button:
+// backend/emojis/bell.png, hand-drawn pixel art like the site's lamps (no
+// game textures).
+export const BELL = { id: '1587257451479044169', name: 'bell' };
 
 export function duration(seconds: number) {
   const minutes = Math.max(1, Math.round(seconds / 60));
