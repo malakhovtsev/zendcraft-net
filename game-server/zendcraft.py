@@ -472,7 +472,10 @@ LEAVE = re.compile(r"^([A-Za-z0-9_]{1,16}) lost connection: (.*)$")
 #   [01:50:39] [Server thread/INFO]: Name joined the game
 #   [01:50:45] [Server thread/INFO]: Name left the game
 #   [03:00:00] [Server thread/INFO]: Stopping server
+#   26.x prefixes messages shown to everyone (joins, leaves, deaths):
+#   [01:50:39] [Server thread/INFO]: System chat: Name joined the game
 MODERN_LINE = re.compile(r"^\[(\d\d:\d\d:\d\d)\] \[Server thread/INFO\]: (.*)$")
+SYSTEM_CHAT = "System chat: "  # only the server writes it: players' chat starts with <name>
 MODERN_JOIN = re.compile(r"^([A-Za-z0-9_]{1,16}) joined the game$")
 MODERN_LEAVE = re.compile(r"^([A-Za-z0-9_]{1,16}) left the game$")
 
@@ -514,7 +517,7 @@ def parse_log_line(line, now=None):
         if l := LEAVE.match(msg):
             return {"type": "leave", "player": l.group(1), "at": at, "reason": l.group(2).strip()[:200]}
     elif m := MODERN_LINE.match(line):
-        at, msg = modern_time(m.group(1), now), m.group(2)
+        at, msg = modern_time(m.group(1), now), m.group(2).removeprefix(SYSTEM_CHAT)
         if j := MODERN_JOIN.match(msg):
             return {"type": "join", "player": j.group(1), "at": at}
         if l := MODERN_LEAVE.match(msg):
