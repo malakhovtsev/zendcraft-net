@@ -14,18 +14,18 @@ const button = (m: { components: { components: { custom_id: string }[] }[] }) =>
 describe('status message', () => {
   it('asleep: who woke it last, and the button', () => {
     const m = panelMessage(server, { state: 'asleep', ...woke }, 0, '1.17.1');
-    expect(m.content).toBe(`${LAMP_OFF} **Sleeping**\n-# Last woken by <@123> <t:1798365600:R>${ip}`);
+    expect(m.content).toBe(`${LAMP_OFF} **Sleeping**\n-# Last woken by <@123> <t:1798365600:R>\n-# Waking up takes up to 5 minutes${ip}`);
     expect(button(m)).toBe('wake:creative');
     expect(m.allowed_mentions).toEqual({ parse: [] }); // never pings
   });
 
   it('asleep, never woken from Discord: just the state', () => {
-    expect(panelMessage(server, {}, 0, '1.17.1').content).toBe(`${LAMP_OFF} **Sleeping**\n\n**Version:** 1.17.1\n**IP:** \`creative.zendcraft.net\`\n\u200b`);
+    expect(panelMessage(server, {}, 0, '1.17.1').content).toBe(`${LAMP_OFF} **Sleeping**\n-# Waking up takes up to 5 minutes\n\n**Version:** 1.17.1\n**IP:** \`creative.zendcraft.net\`\n\u200b`);
   });
 
   it('waking: who woke it, button greyed out', () => {
     const m = panelMessage(server, { state: 'waking', ...woke }, 0, '1.17.1');
-    expect(m.content).toBe(`${LAMP_OFF} **Waking up…**\n-# Woken by <@123> <t:1798365600:R>${ip}`);
+    expect(m.content).toBe(`${LAMP_OFF} **Waking up…**\n-# Woken by <@123> <t:1798365600:R> · ready in up to 5 minutes${ip}`);
     expect(m.components[0].components[0]).toMatchObject({ disabled: true, style: 2 });
   });
 
@@ -43,14 +43,14 @@ describe('status message', () => {
   it('a custom port: in the address, with a note not to share it, and no version until known', () => {
     const classic = { slug: 'classic', label: 'Classic', host: 'java.zendcraft.net', port: 21337 } as never;
     expect(panelMessage(classic, {}, 0).content).toBe(
-      `${LAMP_OFF} **Sleeping**\n\n**IP:** \`java.zendcraft.net:21337\`\n-# Custom port for security reasons on older versions, don't share\n\u200b`,
+      `${LAMP_OFF} **Sleeping**\n-# Waking up takes up to 5 minutes\n\n**IP:** \`java.zendcraft.net:21337\`\n-# Custom port for security reasons on older versions, don't share\n\u200b`,
     );
   });
 
   it('the waker under the state, the port note under the IP', () => {
     const classic = { slug: 'classic', label: 'Classic', host: 'java.zendcraft.net', port: 21337 } as never;
     expect(panelMessage(classic, { state: 'asleep', ...woke }, 0).content).toBe(
-      `${LAMP_OFF} **Sleeping**\n-# Last woken by <@123> <t:1798365600:R>\n\n**IP:** \`java.zendcraft.net:21337\`\n-# Custom port for security reasons on older versions, don't share\n\u200b`,
+      `${LAMP_OFF} **Sleeping**\n-# Last woken by <@123> <t:1798365600:R>\n-# Waking up takes up to 5 minutes\n\n**IP:** \`java.zendcraft.net:21337\`\n-# Custom port for security reasons on older versions, don't share\n\u200b`,
     );
   });
 

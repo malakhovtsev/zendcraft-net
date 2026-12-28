@@ -64,7 +64,7 @@ export function panelMessage(server: GameServerConfig, p: PanelRecord, online: n
   switch (p.state) {
     case 'waking':
       state = `${LAMP_OFF} **Waking up…**`;
-      if (by) notes.push(`Woken by ${by}`);
+      notes.push(`${by ? `Woken by ${by} · ` : ''}ready in up to 5 minutes`);
       break;
     case 'up':
       state = `${LAMP_ON} **Online** · ${online} ${online === 1 ? 'player' : 'players'}`;
@@ -77,6 +77,7 @@ export function panelMessage(server: GameServerConfig, p: PanelRecord, online: n
     default:
       state = `${LAMP_OFF} **Sleeping**`;
       if (by) notes.push(`Last woken by ${by}`);
+      notes.push('Waking up takes up to 5 minutes');
   }
   // Two blocks: the state with its note (who woke it...) right under it,
   // then how to join with the port's note.

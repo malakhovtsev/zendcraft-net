@@ -114,7 +114,7 @@ const ServerStatus = ({ loading, status, showPlayers = true, pingUrl, pingPlace,
     statusText = 'Waking up...'
     statusClass = styles.sleeping
     lampAlt = 'Waking up'
-    hint = 'Usually ready in a couple of minutes.'
+    hint = 'Ready in up to 5 minutes.'
   } else if (state === 'offline') {
     hint = "The server is up but isn't answering. Something's wrong."
   } else if (state === 'unavailable') {
