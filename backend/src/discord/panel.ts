@@ -1,4 +1,4 @@
-import { BELL, LAMP_OFF, LAMP_ON } from './format';
+import { BELL, FLAG_DE, FLAG_FI, FLAG_US, LAMP_OFF, LAMP_ON } from './format';
 import { GameServerConfig, gameServers } from '../config';
 import * as store from '../sessions/store';
 import { PanelRecord } from '../sessions/store';
@@ -25,11 +25,11 @@ export const address = (s: GameServerConfig) => (s.port === 25565 ? s.host : `${
 // The version the server last published for the site (it reports its own).
 // Hetzner locations as the site shows them, flag after the name
 const REGIONS: Record<string, string> = {
-  fsn1: 'Germany 🇩🇪',
-  nbg1: 'Germany 🇩🇪',
-  hel1: 'Finland 🇫🇮',
-  ash: 'US East 🇺🇸',
-  hil: 'US West 🇺🇸',
+  fsn1: `Germany ${FLAG_DE}`,
+  nbg1: `Germany ${FLAG_DE}`,
+  hel1: `Finland ${FLAG_FI}`,
+  ash: `US East ${FLAG_US}`,
+  hil: `US West ${FLAG_US}`,
 };
 
 // A mod as the site lists it: its name and the day it was added (marked new
