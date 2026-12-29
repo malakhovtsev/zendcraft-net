@@ -7,30 +7,31 @@ vi.mock('../src/sessions/store', () => ({ updatePanel: mocks.updatePanel, listOn
 
 const { panelMessage, updatePanel } = await import('../src/discord/panel');
 const server = { slug: 'creative', label: 'Creative', idleSeconds: 1800, host: 'creative.zendcraft.net', port: 25565 } as never;
-const ip = '\n\n**Version:** 1.17.1\n**IP:** `creative.zendcraft.net`\n\u200b';
+// Where to connect, then what to run, then the invisible spacer
+const ip = '\n\n**IP:** `creative.zendcraft.net`\n\n**Version:** 1.17.1\n\n\u200b';
 const woke = { wokeBy: '123', wokeAt: '2026-12-27T10:00:00Z' };
 const button = (m: { components: { components: { custom_id: string }[] }[] }) => m.components[0]?.components[0]?.custom_id;
 
 describe('status message', () => {
   it('asleep: who woke it last, and the button', () => {
-    const m = panelMessage(server, { state: 'asleep', ...woke }, 0, '1.17.1');
+    const m = panelMessage(server, { state: 'asleep', ...woke }, 0, { version: '1.17.1' });
     expect(m.content).toBe(`${LAMP_OFF} **Sleeping**\n-# Last woken by <@123> <t:1798365600:R>\n-# Waking up takes up to 5 minutes${ip}`);
     expect(button(m)).toBe('wake:creative');
     expect(m.allowed_mentions).toEqual({ parse: [] }); // never pings
   });
 
   it('asleep, never woken from Discord: just the state', () => {
-    expect(panelMessage(server, {}, 0, '1.17.1').content).toBe(`${LAMP_OFF} **Sleeping**\n-# Waking up takes up to 5 minutes\n\n**Version:** 1.17.1\n**IP:** \`creative.zendcraft.net\`\n\u200b`);
+    expect(panelMessage(server, {}, 0, { version: '1.17.1' }).content).toBe(`${LAMP_OFF} **Sleeping**\n-# Waking up takes up to 5 minutes${ip}`);
   });
 
   it('waking: who woke it, button greyed out', () => {
-    const m = panelMessage(server, { state: 'waking', ...woke }, 0, '1.17.1');
+    const m = panelMessage(server, { state: 'waking', ...woke }, 0, { version: '1.17.1' });
     expect(m.content).toBe(`${LAMP_OFF} **Waking up…**\n-# Woken by <@123> <t:1798365600:R> · ready in up to 5 minutes${ip}`);
     expect(m.components[0].components[0]).toMatchObject({ disabled: true, style: 2 });
   });
 
   it('up: players and the idle time, only the page link', () => {
-    const m = panelMessage(server, { state: 'up', ...woke }, 2, '1.17.1');
+    const m = panelMessage(server, { state: 'up', ...woke }, 2, { version: '1.17.1' });
     expect(m.content).toBe(
       `${LAMP_ON} **Online** · 2 players\n-# Woken by <@123> <t:1798365600:R> · sleeps after 30 min without players${ip}`,
     );
@@ -43,21 +44,33 @@ describe('status message', () => {
   it('a custom port: in the address, with a note not to share it, and no version until known', () => {
     const classic = { slug: 'classic', label: 'Classic', host: 'java.zendcraft.net', port: 21337 } as never;
     expect(panelMessage(classic, {}, 0).content).toBe(
-      `${LAMP_OFF} **Sleeping**\n-# Waking up takes up to 5 minutes\n\n**IP:** \`java.zendcraft.net:21337\`\n-# Custom port for security reasons on older versions, don't share\n\u200b`,
+      `${LAMP_OFF} **Sleeping**\n-# Waking up takes up to 5 minutes\n\n**IP:** \`java.zendcraft.net:21337\`\n-# Custom port for security reasons on older versions, don't share\n\n\u200b`,
     );
   });
 
   it('the waker under the state, the port note under the IP', () => {
     const classic = { slug: 'classic', label: 'Classic', host: 'java.zendcraft.net', port: 21337 } as never;
     expect(panelMessage(classic, { state: 'asleep', ...woke }, 0).content).toBe(
-      `${LAMP_OFF} **Sleeping**\n-# Last woken by <@123> <t:1798365600:R>\n-# Waking up takes up to 5 minutes\n\n**IP:** \`java.zendcraft.net:21337\`\n-# Custom port for security reasons on older versions, don't share\n\u200b`,
+      `${LAMP_OFF} **Sleeping**\n-# Last woken by <@123> <t:1798365600:R>\n-# Waking up takes up to 5 minutes\n\n**IP:** \`java.zendcraft.net:21337\`\n-# Custom port for security reasons on older versions, don't share\n\n\u200b`,
     );
   });
 
   it("failed: says so, and the button's back", () => {
-    const m = panelMessage(server, { state: 'failed', ...woke }, 0, '1.17.1');
+    const m = panelMessage(server, { state: 'failed', ...woke }, 0, { version: '1.17.1' });
     expect(m.content).toBe(`${LAMP_OFF} **Didn't start**\n-# Try again in a few minutes${ip}`);
     expect(button(m)).toBe('wake:creative');
+  });
+
+  it('mods: none required, recommended ones in a code block', () => {
+    const m = panelMessage(server, {}, 0, { version: '26.4.1', required: [], recommended: ['Distant Horizons', 'Sodium'] });
+    expect(m.content).toContain(
+      "**Version:** 26.4.1\n**Required mods:** none\n**Recommended mods:**\n```\nDistant Horizons\nSodium\n```\n-# Optional: search for them in Prism (Mods → Download mods)\n\n\u200b",
+    );
+  });
+
+  it('mods players need get their own code block; unknown says nothing', () => {
+    expect(panelMessage(server, {}, 0, { required: ['Create'] }).content).toContain('**Required mods:**\n```\nCreate\n```');
+    expect(panelMessage(server, {}, 0, { version: '26.4.1' }).content).not.toContain('mods');
   });
 });
 
@@ -93,10 +106,27 @@ describe('updating the status message', () => {
     expect(mocks.discord).toHaveBeenCalledWith('/channels/chan/messages/m', expect.objectContaining({ method: 'PATCH' }));
   });
 
-  it('shows the region with its flag: where it last ran, else servers.json', () => {
+  it('required mods from what the server published; nothing when it published nothing', async () => {
+    mocks.updatePanel.mockReset().mockResolvedValue({ state: 'asleep', messageId: 'm' });
+    mocks.discord.mockReset().mockResolvedValue(null);
+    const sent = async (info: object, recommended: object = { creative: ['Sodium'] }) => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) =>
+        Response.json(String(url).endsWith('recommended-mods.json') ? recommended : info),
+      );
+      await updatePanel(configured, {});
+      return JSON.parse(mocks.discord.mock.lastCall![1].body).content as string;
+    };
+    expect(await sent({ version: '1.5.2' })).toContain('**Required mods:** none\n**Recommended mods:**\n```\nSodium\n```');
+    expect(await sent({ version: '26.4.1', mods: ['Lithium', 'Create'], clientMods: ['Create'] })).toContain('**Required mods:**\n```\nCreate\n```');
+    expect(await sent({ version: '26.4.1', mods: ['Mystery'] })).not.toContain('Required');
+    expect(await sent({}, {})).not.toContain('mods');
+    expect(await sent({ version: '26.4.1' }, { creative: ['**bold**', 'Sodium'] })).toContain('```\nSodium\n```');
+  });
+
+    it('shows the region with its flag: where it last ran, else servers.json', () => {
     const here = { ...server, location: 'fsn1' };
-    expect(panelMessage(here, {}, 0, '26.4.1').content).toContain('**Version:** 26.4.1\n**Region:** Germany 🇩🇪\n**IP:**');
-    expect(panelMessage(here, {}, 0, '26.4.1', 'ash').content).toContain('**Region:** US East 🇺🇸\n');
-    expect(panelMessage(here, {}, 0).content).toContain('**Region:** Germany 🇩🇪\n**IP:**');
+    expect(panelMessage(here, {}, 0, { version: '26.4.1' }).content).toContain('**IP:** `creative.zendcraft.net`\n**Region:** Germany 🇩🇪\n\n**Version:** 26.4.1');
+    expect(panelMessage(here, {}, 0, { location: 'ash' }).content).toContain('**Region:** US East 🇺🇸\n');
+    expect(panelMessage(here, {}, 0).content).toContain('**Region:** Germany 🇩🇪\n');
   });
 });
