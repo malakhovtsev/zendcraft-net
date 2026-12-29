@@ -1,4 +1,12 @@
 {
-  "creative": ["Distant Horizons", "Sodium", "Xaero's Minimap", "Xaero's World Map"],
-  "modern": ["Distant Horizons", "Sodium"]
+  "creative": [
+    { "title": "Distant Horizons", "slug": "distanthorizons" },
+    { "title": "Sodium", "slug": "sodium" },
+    { "title": "Xaero's Minimap", "slug": "xaeros-minimap" },
+    { "title": "Xaero's World Map", "slug": "xaeros-world-map" }
+  ],
+  "modern": [
+    { "title": "Distant Horizons", "slug": "distanthorizons" },
+    { "title": "Sodium", "slug": "sodium" }
+  ]
 }

@@ -884,14 +884,23 @@ def server_info(port):
     except Exception:  # noqa: BLE001 - no setup (hand-installed mods)
         installed = []
     titles = {Path(m["file"]).stem: m["title"] for m in installed}
-    client = {Path(m["file"]).stem for m in installed if m.get("clientToo")}
+    client = {Path(m["file"]).stem: m for m in installed if m.get("clientToo")}
     mods = sorted((titles.get(j) or j for j in jars), key=str.lower)
     if mods:
         info["mods"] = mods
-        # The ones players need too (Modrinth's client_side, saved at setup);
+        # The ones players need too (Modrinth's client_side, saved at setup),
+        # with their Modrinth slug and the day they were added;
         # only when every jar came from the setup, so it's never a guess.
         if all(j in titles for j in jars):
-            info["clientMods"] = sorted((titles[j] for j in jars if j in client), key=str.lower)
+            info["clientMods"] = sorted(
+                (
+                    {"title": client[j]["title"], "slug": client[j].get("slug", "")}
+                    | ({"added": client[j]["added"]} if client[j].get("added") else {})
+                    for j in jars
+                    if j in client
+                ),
+                key=lambda m: m["title"].lower(),
+            )
     try:
         if rules := changed_game_rules():
             info["gameRules"] = rules

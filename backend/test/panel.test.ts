@@ -64,18 +64,22 @@ describe('status message', () => {
     expect(button(m)).toBe('wake:creative');
   });
 
-  it('mods: optional ones on one line with the Prism tip; no required line when none are needed', () => {
-    const m = panelMessage(server, {}, 0, { version: '26.4.1', recommended: ['Distant Horizons', 'Sodium'] });
+  it('mods: a link to the mods page with the counts', () => {
+    const m = panelMessage(server, {}, 0, { version: '26.4.1', recommended: [{ title: 'Distant Horizons' }, { title: 'Sodium' }] });
     expect(m.content).toBe(
-      `**IP:** \`creative.zendcraft.net\`\n**Version:** 26.4.1\n**Optional client mods:** Distant Horizons, Sodium\n-# Get them in Prism: Mods → Download mods\n\n**Status:** Sleeping ${LAMP_OFF}\n-# Takes up to 5 minutes to wake\n\n\u200b`,
+      `**IP:** \`creative.zendcraft.net\`\n**Version:** 26.4.1\n**Mods:** [2 optional](<https://zendcraft.net/creative/mods/>)\n\n**Status:** Sleeping ${LAMP_OFF}\n-# Takes up to 5 minutes to wake\n\n\u200b`,
     );
   });
 
-  it('mods players need come first; no mods, no tip', () => {
-    expect(panelMessage(server, {}, 0, { required: ['Create'], recommended: ['Sodium'] }).content).toContain(
-      '**Required client mods:** Create\n**Optional client mods:** Sodium\n-# Get them in Prism',
-    );
-    expect(panelMessage(server, {}, 0, { version: '26.4.1' }).content).not.toMatch(/mods|Prism/);
+  it('required ones counted first; mods added in the last 30 days are new; no mods, no line', () => {
+    const now = Date.parse('2027-01-20T12:00:00Z');
+    const info = {
+      required: [{ title: 'Create', added: '2027-01-15' }],
+      recommended: [{ title: 'Sodium', added: '2026-12-01' }, { title: 'Iris', added: '2027-01-02' }],
+    };
+    expect(panelMessage(server, {}, 0, info, now).content).toContain('**Mods:** [1 required, 2 optional](<https://zendcraft.net/creative/mods/>) · 2 new\n');
+    expect(panelMessage(server, {}, 0, info, Date.parse('2027-03-01T00:00:00Z')).content).toContain('optional](<https://zendcraft.net/creative/mods/>)\n');
+    expect(panelMessage(server, {}, 0, { version: '26.4.1' }).content).not.toContain('Mods');
   });
 });
 
@@ -111,28 +115,29 @@ describe('updating the status message', () => {
     expect(mocks.discord).toHaveBeenCalledWith('/channels/chan/messages/m', expect.objectContaining({ method: 'PATCH' }));
   });
 
-  it('required mods from what the server published; no line when there are none or it can\'t tell', async () => {
+  it('mods from what the server published and the site\'s list; names checked', async () => {
     mocks.updatePanel.mockReset().mockResolvedValue({ state: 'asleep', messageId: 'm' });
     mocks.discord.mockReset().mockResolvedValue(null);
-    const sent = async (info: object, recommended: object = { creative: ['Sodium'] }) => {
+    const sent = async (info: object, recommended: object = { creative: [{ title: 'Sodium', slug: 'sodium' }] }) => {
       vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) =>
         Response.json(String(url).endsWith('recommended-mods.json') ? recommended : info),
       );
       await updatePanel(configured, {});
       return JSON.parse(mocks.discord.mock.lastCall![1].body).content as string;
     };
-    expect(await sent({ version: '1.5.2' })).toContain('**Version:** 1.5.2\n**Optional client mods:** Sodium\n');
-    expect(await sent({ version: '26.4.1', mods: ['Lithium'], clientMods: [] })).not.toContain('Required');
-    expect(await sent({ version: '26.4.1', mods: ['Lithium', 'Create'], clientMods: ['Create'] })).toContain('**Required client mods:** Create\n');
-    expect(await sent({ version: '26.4.1', mods: ['Mystery'] })).not.toContain('Required');
-    expect(await sent({}, {})).not.toMatch(/mods|Prism/);
-    expect(await sent({ version: '26.4.1' }, { creative: ['**bold**', 'Sodium'] })).toContain('**Optional client mods:** Sodium\n');
+    expect(await sent({ version: '1.5.2' })).toContain('**Mods:** [1 optional]');
+    expect(await sent({ version: '26.4.1', mods: ['Lithium'], clientMods: [] })).toContain('**Mods:** [1 optional]');
+    // Older servers publish plain titles, newer ones { title, slug, added }
+    expect(await sent({ version: '26.4.1', clientMods: ['Create'] })).toContain('[1 required, 1 optional]');
+    expect(await sent({ version: '26.4.1', clientMods: [{ title: 'Create', slug: 'create' }] })).toContain('[1 required, 1 optional]');
+    expect(await sent({}, {})).not.toContain('Mods');
+    expect(await sent({ version: '26.4.1' }, { creative: [{ title: '**bold**' }, 'Sodium'] })).toContain('[1 optional]');
   });
 
-  it('the region with its flag sits with the status: where it last ran, else servers.json', () => {
+  it('the region with its flag goes under the IP: where it last ran, else servers.json', () => {
     const here = { ...server, location: 'fsn1' };
     expect(panelMessage(here, {}, 0, { version: '26.4.1' }).content).toContain(
-      `**Version:** 26.4.1\n\n**Region:** Germany 🇩🇪\n**Status:** Sleeping ${LAMP_OFF}`,
+      '**IP:** `creative.zendcraft.net`\n**Region:** Germany 🇩🇪\n**Version:** 26.4.1\n\n',
     );
     expect(panelMessage(here, {}, 0, { location: 'ash' }).content).toContain('**Region:** US East 🇺🇸\n');
     expect(panelMessage(here, {}, 0).content).toContain('**Region:** Germany 🇩🇪\n');

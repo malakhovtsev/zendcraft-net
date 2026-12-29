@@ -59,6 +59,27 @@ describe('/modern setup', () => {
     );
   });
 
+  it('dates mods as they first appear, keeping the date of those already there', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-01-15T12:00:00Z'));
+    try {
+      const first = await resolveSetup(server, null, '26.4.1', { version: '26.5', loader: 'fabric', mods: ['worldedit'] });
+      if ('problem' in first) throw new Error(first.problem);
+      expect(first.setup.mods.map((m) => m.added)).toEqual(['2027-01-15', '2027-01-15']);
+      // An older setup, from before dates were kept: its mods stay undated
+      const old = { ...first.setup, mods: first.setup.mods.map(({ added: _, ...m }) => m) };
+      vi.setSystemTime(new Date('2027-02-01T12:00:00Z'));
+      const again = await resolveSetup(server, old, '26.5', { mods: ['worldedit'] });
+      if ('problem' in again) throw new Error(again.problem);
+      expect(again.setup.mods.map((m) => m.added)).toEqual([undefined, undefined]);
+      const kept = await resolveSetup(server, first.setup, '26.5', { mods: ['worldedit'] });
+      if ('problem' in kept) throw new Error(kept.problem);
+      expect(kept.setup.mods.map((m) => m.added)).toEqual(['2027-01-15', '2027-01-15']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('never goes down: only a reset can', async () => {
     const r = await resolveSetup(server, null, '26.4.1', { version: '1.12.2' });
     expect(r).toEqual({ problem: "Modern runs 26.4.1; a world can't go back to 1.12.2. Only `/modern reset` can." });
