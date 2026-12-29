@@ -1,8 +1,7 @@
 .flagImage {
   width: 22px;
   height: 14px;
-  position: relative;
   display: inline-block;
-  top: -1px;
-  vertical-align: middle;
+  /* Bottom just under the text's baseline, like the flag in Discord. */
+  vertical-align: -2px;
 }
