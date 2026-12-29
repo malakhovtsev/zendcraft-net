@@ -5,8 +5,13 @@ import { PanelRecord } from '../sessions/store';
 import { botConfigured, discord } from './botApi';
 
 // One message per server in its read-only status channel, kept up to date:
-//   (unlit lamp) **Sleeping**           [(bell) Wake up] [Server page]
+//   (unlit lamp) **Sleeping**
 //   -# Last woken by @someone 3 days ago
+//
+//   IP and region (where to connect)
+//
+//   Version, required mods, recommended mods (what to run)
+//   [(bell) Wake up] [Server page]
 // The button wakes it (see wakeButton in commands.ts); game events and the
 // wake workflow move it along. Names are Discord mentions that never ping,
 // in a channel only the server's players can see.
@@ -29,32 +34,66 @@ const REGIONS: Record<string, string> = {
   hil: 'US West 🇺🇸',
 };
 
-// What the server last published about itself: its version, and where it
-// ran (a server that can move, like Modern, says so).
-async function publishedInfo(server: GameServerConfig): Promise<{ version?: string; location?: string }> {
+export interface PanelInfo {
+  version?: string;
+  location?: string;
+  // Mods players must install: [] none, undefined can't tell
+  required?: string[];
+  recommended?: string[]; // worth adding on the player's side
+}
+
+// Mod names as Modrinth titles them; anything else is dropped.
+const modNames = (v: unknown) =>
+  Array.isArray(v) ? v.filter((m): m is string => typeof m === 'string' && /^[\p{L}\p{N} '&:!.+,()-]{1,60}$/u.test(m)) : undefined;
+
+const getJson = async (url: string): Promise<Record<string, unknown>> => {
   try {
-    const res = await fetch(`https://zendcraft.net/info/${server.id}.json`, { signal: AbortSignal.timeout(2000) });
-    const info = res.ok ? ((await res.json()) as { version?: unknown; location?: unknown }) : {};
-    const ok = (v: unknown) => (typeof v === 'string' && /^[\w.+ -]{1,40}$/.test(v) ? v : undefined);
-    return { version: ok(info.version), location: ok(info.location) };
+    const res = await fetch(url, { signal: AbortSignal.timeout(2000) });
+    return res.ok ? ((await res.json()) as Record<string, unknown>) : {};
   } catch {
     return {};
   }
+};
+
+// What the server last published about itself (its version, where it ran,
+// which mods players need) and the site's recommended mods for it.
+async function publishedInfo(server: GameServerConfig): Promise<PanelInfo> {
+  const [info, recommended] = await Promise.all([
+    getJson(`https://zendcraft.net/info/${server.id}.json`),
+    getJson('https://zendcraft.net/recommended-mods.json'),
+  ]);
+  const ok = (v: unknown) => (typeof v === 'string' && /^[\w.+ -]{1,40}$/.test(v) ? v : undefined);
+  return {
+    version: ok(info.version),
+    location: ok(info.location),
+    // No mods at all: nothing to install. Mods without the list, or nothing
+    // published yet: can't tell, so it says nothing.
+    required: !info.version ? undefined : info.mods === undefined ? [] : modNames(info.clientMods),
+    recommended: modNames(recommended[server.slug]),
+  };
 }
+
+const codeBlock = (lines: string[]) => ['```', ...lines, '```'].join('\n');
 
 // The channel sits in the server's category, so the message doesn't name it.
 // Words and colours as on the site: green online, orange off, red broken.
-export function panelMessage(server: GameServerConfig, p: PanelRecord, online: number, version?: string, location?: string) {
-  const region = REGIONS[location ?? server.location ?? ''];
-  // A list like the site's: version, region, then how to join (always
-  // there: people copy it while it's still waking up) with the port's note.
-  const ip = [
-    version && `**Version:** ${version}`,
-    region && `**Region:** ${region}`,
+export function panelMessage(server: GameServerConfig, p: PanelRecord, online: number, info: PanelInfo = {}) {
+  const { version, required, recommended } = info;
+  const region = REGIONS[info.location ?? server.location ?? ''];
+  // Where to connect (always there: people copy it while it's still waking
+  // up), with the port's note.
+  const connect = [
     `**IP:** \`${address(server)}\``,
+    region && `**Region:** ${region}`,
     server.port !== 25565 && "-# Custom port for security reasons on older versions, don't share",
-    // Discord trims trailing blank lines; an invisible one spaces the buttons.
-    '\u200b',
+  ]
+    .filter(Boolean)
+    .join('\n');
+  // What to run: the version, and the mods to install (required) or add.
+  const game = [
+    version && `**Version:** ${version}`,
+    required && (required.length ? `**Required mods:**\n${codeBlock(required)}` : '**Required mods:** none'),
+    recommended?.length && `**Recommended mods:**\n${codeBlock(recommended)}\n-# Optional: search for them in Prism (Mods → Download mods)`,
   ]
     .filter(Boolean)
     .join('\n');
@@ -79,9 +118,10 @@ export function panelMessage(server: GameServerConfig, p: PanelRecord, online: n
       if (by) notes.push(`Last woken by ${by}`);
       notes.push('Waking up takes up to 5 minutes');
   }
-  // Two blocks: the state with its note (who woke it...) right under it,
-  // then how to join with the port's note.
-  const content = [state + notes.map((n) => `\n-# ${n}`).join(''), ip].join('\n\n');
+  // Three blocks: the state with its note (who woke it...), where to
+  // connect, what to run. Discord trims trailing blank lines; an invisible
+  // last one keeps the buttons from sitting right under the text.
+  const content = [state + notes.map((n) => `\n-# ${n}`).join(''), connect, game, '\u200b'].filter(Boolean).join('\n\n');
   // While it's up there's nothing to press; while waking, greyed out. A wake
   // that fails (or is cancelled) reports wake-failed, which brings it back,
   // and /wake-up still works.
@@ -112,7 +152,7 @@ export async function updatePanel(server: GameServerConfig, change: PanelRecord 
     p.state === 'up' ? store.listOnline(server.id).then((l) => l.length) : 0,
     publishedInfo(server),
   ]);
-  const body = JSON.stringify(panelMessage(server, p, online, info.version, info.location));
+  const body = JSON.stringify(panelMessage(server, p, online, info));
   const channel = server.panelChannelId;
   if (p.messageId) {
     try {

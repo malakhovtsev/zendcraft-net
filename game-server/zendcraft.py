@@ -876,16 +876,22 @@ def server_info(port):
         "difficulty": DIFFICULTIES.get(difficulty, difficulty.upper()),
         "gameMode": GAME_MODES.get(game_mode, game_mode.upper()),
     }
-    mods = sorted(p.stem for p in (SERVER_DIR / "mods").glob("*.jar")) if (SERVER_DIR / "mods").is_dir() else []
+    jars = sorted(p.stem for p in (SERVER_DIR / "mods").glob("*.jar")) if (SERVER_DIR / "mods").is_dir() else []
     # Their names from the setup that installed them ("Distant Horizons"),
     # file names otherwise
     try:
-        titles = {Path(m["file"]).stem: m["title"] for m in json.loads(INSTALLED_SETUP.read_text()).get("mods", [])}
+        installed = json.loads(INSTALLED_SETUP.read_text()).get("mods", [])
     except Exception:  # noqa: BLE001 - no setup (hand-installed mods)
-        titles = {}
-    mods = sorted((titles.get(m) or m for m in mods), key=str.lower)
+        installed = []
+    titles = {Path(m["file"]).stem: m["title"] for m in installed}
+    client = {Path(m["file"]).stem for m in installed if m.get("clientToo")}
+    mods = sorted((titles.get(j) or j for j in jars), key=str.lower)
     if mods:
         info["mods"] = mods
+        # The ones players need too (Modrinth's client_side, saved at setup);
+        # only when every jar came from the setup, so it's never a guess.
+        if all(j in titles for j in jars):
+            info["clientMods"] = sorted((titles[j] for j in jars if j in client), key=str.lower)
     try:
         if rules := changed_game_rules():
             info["gameRules"] = rules
