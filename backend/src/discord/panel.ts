@@ -1,13 +1,13 @@
 import { BELL, LAMP_OFF, LAMP_ON } from './format';
-import { GameServerConfig } from '../config';
+import { GameServerConfig, gameServers } from '../config';
 import * as store from '../sessions/store';
 import { PanelRecord } from '../sessions/store';
 import { botConfigured, discord } from './botApi';
 
 // One message per server in its read-only status channel, kept up to date:
-//   IP, version, mods (what a player needs to join)
+//   IP, region, version, mods (a link to the mods page) · 1 new
 //
-//   Region, then **Status:** Sleeping (unlit lamp), as the site words it
+//   **Status:** Sleeping (unlit lamp), as the site words it
 //   -# Last woken by @someone 3 days ago · takes up to 5 minutes to wake
 //   [(bell) Wake up] [Server page]
 // The button wakes it (see wakeButton in commands.ts); game events and the
@@ -32,17 +32,36 @@ const REGIONS: Record<string, string> = {
   hil: 'US West 🇺🇸',
 };
 
+// A mod as the site lists it: its name and the day it was added (marked new
+// for 30 days).
+export interface ModEntry {
+  title: string;
+  added?: string;
+}
+
 export interface PanelInfo {
   version?: string;
   location?: string;
-  // Mods players must install (the server's clientMods)
-  required?: string[];
-  recommended?: string[]; // worth adding on the player's side
+  required?: ModEntry[]; // the mods players must install (the server's clientMods)
+  recommended?: ModEntry[]; // optional ones worth adding, from the site's list
 }
 
-// Mod names as Modrinth titles them; anything else is dropped.
-const modNames = (v: unknown) =>
-  Array.isArray(v) ? v.filter((m): m is string => typeof m === 'string' && /^[\p{L}\p{N} '&:!.+,()-]{1,60}$/u.test(m)) : undefined;
+const TITLE = /^[\p{L}\p{N} '&:!.+,()-]{1,60}$/u;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const NEW_DAYS = 30;
+
+// Mods from the site's files: plain titles (older servers) or { title, slug,
+// added }. Anything that doesn't look like a mod name is dropped.
+export function modEntries(v: unknown): ModEntry[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  return v.flatMap((m): ModEntry[] => {
+    const e = (typeof m === 'string' ? { title: m } : m) as Partial<ModEntry> | null;
+    if (!e || typeof e.title !== 'string' || !TITLE.test(e.title)) return [];
+    return [{ title: e.title, ...(typeof e.added === 'string' && DATE.test(e.added) && { added: e.added }) }];
+  });
+}
+
+export const isNew = (m: ModEntry, now = Date.now()) => !!m.added && now - Date.parse(`${m.added}T00:00:00Z`) < NEW_DAYS * 86_400_000;
 
 const getJson = async (url: string): Promise<Record<string, unknown>> => {
   try {
@@ -64,28 +83,30 @@ async function publishedInfo(server: GameServerConfig): Promise<PanelInfo> {
   return {
     version: ok(info.version),
     location: ok(info.location),
-    required: modNames(info.clientMods),
-    recommended: modNames(recommended[server.slug]),
+    required: modEntries(info.clientMods),
+    recommended: modEntries(recommended[server.slug]),
   };
 }
 
-
 // The channel sits in the server's category, so the message doesn't name it.
 // Words and colours as on the site: green online, orange off, red broken.
-export function panelMessage(server: GameServerConfig, p: PanelRecord, online: number, info: PanelInfo = {}) {
-  const { version, required, recommended } = info;
+export function panelMessage(server: GameServerConfig, p: PanelRecord, online: number, info: PanelInfo = {}, now = Date.now()) {
+  const { version } = info;
   const region = REGIONS[info.location ?? server.location ?? ''];
-  // What a player needs to join: the address (always there: people copy it
-  // while it's still waking up) with the port's note, the version, and the
-  // mods to install (required) or add, as one line each.
+  // What a player needs before joining: the address (always there: people
+  // copy it while it's still waking up) with the port's note, where it runs,
+  // the version, and a link to the mods page with how many are new.
+  const required = info.required ?? [];
+  const optional = info.recommended ?? [];
+  const counts = [required.length && `${required.length} required`, optional.length && `${optional.length} optional`].filter(Boolean).join(', ');
+  const fresh = [...required, ...optional].filter((m) => isNew(m, now)).length;
   const join = [
     `**IP:** \`${address(server)}\``,
     server.port !== 25565 && "-# Custom port for security reasons on older versions, don't share",
+    region && `**Region:** ${region}`,
     version && `**Version:** ${version}`,
-    // Only when players must install something; nothing to say otherwise.
-    required?.length && `**Required client mods:** ${required.join(', ')}`,
-    recommended?.length && `**Optional client mods:** ${recommended.join(', ')}`,
-    (required?.length || recommended?.length) && '-# Get them in Prism: Mods → Download mods',
+    // <…> keeps Discord from adding a preview of the page.
+    counts && `**Mods:** [${counts}](<https://zendcraft.net/${server.slug}/mods/>)${fresh ? ` · ${fresh} new` : ''}`,
   ]
     .filter(Boolean)
     .join('\n');
@@ -109,11 +130,11 @@ export function panelMessage(server: GameServerConfig, p: PanelRecord, online: n
       state = `**Status:** Sleeping ${LAMP_OFF}`;
       notes.push(`${by ? `Last woken by ${by} · takes` : 'Takes'} up to 5 minutes to wake`);
   }
-  // Two blocks: what a player needs to join, then the server itself (where
-  // it runs, its state and one note: who woke it...) right above the Wake up
-  // button it goes with. Discord trims trailing blank lines; an invisible
-  // last one keeps the buttons from sitting right under the text.
-  const serverBlock = [region && `**Region:** ${region}`, state, ...notes.map((n) => `-# ${n[0].toUpperCase()}${n.slice(1)}`)].filter(Boolean).join('\n');
+  // Two blocks: what a player needs to join, then the state with one note
+  // (who woke it...) right above the Wake up button it goes with. Discord
+  // trims trailing blank lines; an invisible last one keeps the buttons from
+  // sitting right under the text.
+  const serverBlock = [state, ...notes.map((n) => `-# ${n[0].toUpperCase()}${n.slice(1)}`)].filter(Boolean).join('\n');
   const content = [join, serverBlock, '\u200b'].join('\n\n');
   // While it's up there's nothing to press; while waking, greyed out. A wake
   // that fails (or is cancelled) reports wake-failed, which brings it back,
@@ -157,4 +178,17 @@ export async function updatePanel(server: GameServerConfig, change: PanelRecord 
   }
   const posted = (await discord(`/channels/${channel}/messages`, { method: 'POST', body })) as { id: string };
   await store.updatePanel(server.id, { messageId: posted.id });
+}
+
+// Once a day (with the Realm's check): every status message drawn again, so
+// a mod stops being new after 30 days and a change to the site's list shows
+// without waiting for a wake. One failing doesn't stop the others.
+export async function redrawPanels() {
+  for (const server of gameServers) {
+    try {
+      await updatePanel(server);
+    } catch (err) {
+      console.error(`Couldn't redraw ${server.label}'s status message`, err);
+    }
+  }
 }

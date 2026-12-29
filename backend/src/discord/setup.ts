@@ -33,6 +33,7 @@ export interface Mod {
   url: string;
   sha512: string;
   clientToo?: boolean; // players need it too
+  added?: string; // yyyy-mm-dd it first appeared in this server's setup (status message: "new")
 }
 
 // Where and on what it runs: a Hetzner type per place and size. Germany's
@@ -225,6 +226,14 @@ export async function resolveSetup(
   const problems: string[] = [];
   for (const slug of slugs) await resolveMod(slug, minecraft!, mods, problems);
   if (problems.length) return { problem: `Not saved: ${problems.join('; ')}.` };
+  // A mod already in the setup keeps its date (none for those from before
+  // dates were kept); a new one is new from today.
+  const before = new Map(current?.mods.map((m) => [m.slug, m.added]) ?? []);
+  const today = new Date().toISOString().slice(0, 10);
+  for (const m of mods.values()) {
+    const added = before.has(m.slug) ? before.get(m.slug) : today;
+    if (added) m.added = added;
+  }
 
   const body = {
     minecraft: minecraft!,

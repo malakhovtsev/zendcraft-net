@@ -1,6 +1,7 @@
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { handleCommand, Interaction, quickButton, quickReply, Reply, wakeButton } from './commands';
 import { healthDaily } from './health';
+import { redrawPanels } from './panel';
 import { FORMS, isAdmin, REALM_BUTTON, realmAction, realmDaily, realmForm } from './realm';
 import { isFromDiscord } from './verify';
 
@@ -22,8 +23,8 @@ interface FollowUpEvent {
   followUp: Interaction;
 }
 
-// EventBridge, once a day: the Realm panel's redraw and reminder, and the
-// expiry checks (tokens, domain, certificate).
+// EventBridge, once a day: the Realm panel's redraw and reminder, the
+// expiry checks (tokens, domain, certificate) and the status messages' redraw.
 interface DailyEvent {
   realmDaily: true;
 }
@@ -40,7 +41,7 @@ export async function handler(event: UrlEvent | FollowUpEvent | DailyEvent) {
   if ('followUp' in event) return followUp(event.followUp);
   if ('realmDaily' in event) {
     // Each on its own: one failing mustn't stop the other.
-    const results = await Promise.allSettled([realmDaily(), healthDaily()]);
+    const results = await Promise.allSettled([realmDaily(), healthDaily(), redrawPanels()]);
     for (const r of results) if (r.status === 'rejected') console.error('Daily task failed:', r.reason);
     return;
   }
