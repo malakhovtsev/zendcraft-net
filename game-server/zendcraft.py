@@ -124,6 +124,15 @@ def backup_key():
     return env("BACKUP_PREFIX").rstrip("/") + "/world.tar.gz"
 
 
+# Distant Horizons' cache of far-away terrain (DistantHorizons.sqlite, with
+# its -wal/-shm files, in each dimension's data folder) isn't backed up: the
+# mod rebuilds it from the world's chunks and seed, so nothing unique is lost,
+# and it's by far the world's biggest part (1.4 GB of Creative's 1.6 GB).
+# After a wake the far view fills in again as the server rebuilds it.
+def is_cache(name):
+    return Path(name).name.startswith("DistantHorizons.sqlite")
+
+
 def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -343,6 +352,9 @@ def restore():
             tar.extractall(SERVER_DIR, filter="data")
     # The ZendCraft icon in the server list, unless the world brings its own
     # (1.7+ shows it; older versions ignore the file).
+    # Backups pause saving with console commands; operators needn't see them.
+    if (SERVER_DIR / "server.properties").exists():
+        write_property("broadcast-console-to-ops", "false")
     icon = Path("/etc/zendcraft/server-icon.png")
     if icon.exists() and not (SERVER_DIR / "server-icon.png").exists():
         shutil.copyfile(icon, SERVER_DIR / "server-icon.png")
@@ -374,7 +386,7 @@ def console(command):
 
 def archive(path):
     with tarfile.open(path, mode="w:gz") as tar:
-        tar.add(SERVER_DIR, arcname=".", filter=lambda m: None if m.name.endswith(".lck") else m)
+        tar.add(SERVER_DIR, arcname=".", filter=lambda m: None if m.name.endswith(".lck") or is_cache(m.name) else m)
 
 
 def backup():
