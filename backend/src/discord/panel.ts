@@ -5,12 +5,12 @@ import { PanelRecord } from '../sessions/store';
 import { botConfigured, discord } from './botApi';
 
 // One message per server in its read-only status channel, kept up to date:
-//   (unlit lamp) **Sleeping**
-//   -# Last woken by @someone 3 days ago
-//
 //   IP and region (where to connect)
 //
 //   Version, required mods, optional mods (what to run)
+//
+//   **Status:** Sleeping (unlit lamp), as the site words it
+//   -# Last woken by @someone 3 days ago
 //   [(bell) Wake up] [Server page]
 // The button wakes it (see wakeButton in commands.ts); game events and the
 // wake workflow move it along. Names are Discord mentions that never ping,
@@ -92,8 +92,8 @@ export function panelMessage(server: GameServerConfig, p: PanelRecord, online: n
   // What to run: the version, and the mods to install (required) or add.
   const game = [
     version && `**Version:** ${version}`,
-    required && (required.length ? `**Required mods:**\n${codeBlock(required)}` : '**Required mods:** none'),
-    recommended?.length && `**Optional mods:**\n${codeBlock(recommended)}\n-# Not needed to join: they make the game look or run better. Find them in Prism (Mods → Download mods)`,
+    required && (required.length ? `**Required client mods:**\n${codeBlock(required)}` : '**Required client mods:** none'),
+    recommended?.length && `**Optional client mods:**\n${codeBlock(recommended)}\n-# Not needed to join: they make the game look or run better. Find them in Prism (Mods → Download mods)`,
   ]
     .filter(Boolean)
     .join('\n');
@@ -102,26 +102,27 @@ export function panelMessage(server: GameServerConfig, p: PanelRecord, online: n
   let state: string;
   switch (p.state) {
     case 'waking':
-      state = `${LAMP_OFF} **Waking up…**`;
+      state = `**Status:** Waking up… ${LAMP_OFF}`;
       notes.push(`${by ? `Woken by ${by} · ` : ''}ready in up to 5 minutes`);
       break;
     case 'up':
-      state = `${LAMP_ON} **Online** · ${online} ${online === 1 ? 'player' : 'players'}`;
+      state = `**Status:** Online ${LAMP_ON}\n**Players:** ${online}`;
       notes.push(`${by ? `Woken by ${by} · ` : ''}sleeps after ${idle(server.idleSeconds)} without players`);
       break;
     case 'failed':
-      state = `${LAMP_OFF} **Didn't start**`;
+      state = `**Status:** Didn't start ${LAMP_OFF}`;
       notes.push('Try again in a few minutes');
       break;
     default:
-      state = `${LAMP_OFF} **Sleeping**`;
+      state = `**Status:** Sleeping ${LAMP_OFF}`;
       if (by) notes.push(`Last woken by ${by}`);
       notes.push('Waking up takes up to 5 minutes');
   }
-  // Three blocks: the state with its note (who woke it...), where to
-  // connect, what to run. Discord trims trailing blank lines; an invisible
-  // last one keeps the buttons from sitting right under the text.
-  const content = [state + notes.map((n) => `\n-# ${n}`).join(''), connect, game, '\u200b'].filter(Boolean).join('\n\n');
+  // Three blocks: where to connect, what to run, then the state with its
+  // note (who woke it...) last, right above the Wake up button it goes
+  // with. Discord trims trailing blank lines; an invisible last one keeps
+  // the buttons from sitting right under the text.
+  const content = [connect, game, state + notes.map((n) => `\n-# ${n}`).join(''), '\u200b'].filter(Boolean).join('\n\n');
   // While it's up there's nothing to press; while waking, greyed out. A wake
   // that fails (or is cancelled) reports wake-failed, which brings it back,
   // and /wake-up still works.
