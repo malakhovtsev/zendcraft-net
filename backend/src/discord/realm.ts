@@ -81,17 +81,22 @@ export function realmPanel(r: RealmRecord, on = today()) {
 }
 
 // What everyone sees, like a Java server's status message: open (with Join)
-// while paid up, expired after.
+// while paid up, expired after; the site's page linked either way.
+const PAGE = { type: 2, style: 5, label: 'Server page', url: 'https://zendcraft.net/bedrock/' };
+
 export function realmStatus(r: RealmRecord, on = today()) {
   if (!isActive(r.until, on)) {
     const since = r.until ? `On ${longDate(expiryDay(r.until))}; ask` : 'Ask';
-    return { content: `${LAMP_OFF} **The Realm has expired**\n-# ${since} an admin if you want it back`, components: [], allowed_mentions: { parse: [] } };
+    return {
+      content: `${LAMP_OFF} **The Realm has expired**\n-# ${since} an admin if you want it back`,
+      components: [{ type: 1, components: [PAGE] }],
+      allowed_mentions: { parse: [] },
+    };
   }
+  const join = r.inviteLink ? [{ type: 2, style: 5, label: 'Join', url: r.inviteLink }] : [];
   return {
     content: `${LAMP_ON} **The Realm is open**\n-# Paid until ${longDate(r.until!)}`,
-    components: r.inviteLink
-      ? [{ type: 1, components: [{ type: 2, style: 5, label: 'Join', url: r.inviteLink }] }]
-      : [],
+    components: [{ type: 1, components: [...join, PAGE] }],
     allowed_mentions: { parse: [] },
   };
 }

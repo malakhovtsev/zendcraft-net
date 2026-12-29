@@ -39,7 +39,7 @@ A Realm is Microsoft's, and reading it would need an account signed in to Micros
   * a **Change a setting…** dropdown: Achievements, Show Coordinates, Difficulty and Game mode, as the site lists them.
 
   Only admins can press them, whoever sees the channel.
-* **The status message** in Bedrock's status channel shows the lit lamp and **The Realm is open** with a **Join** button (the invite link) while it's paid up, and the unlit lamp and **The Realm has expired** after.
+* **The status message** in Bedrock's status channel shows the lit lamp and **The Realm is open** with a **Join** button (the invite link) while it's paid up, a **Server page** link button either way, and the unlit lamp and **The Realm has expired** after.
 * **The site** shows Active (until the date, on hover) or Expired, and the settings, from `/api/realm`. Its region stays "Automatic" with the Earth flag, since a Realm runs near whoever joins.
 * **Once a day** (EventBridge, 14:00 UTC) the bot redraws both messages, so a date passing shows as Expired, and posts a reminder in the panel's channel 5 days before the paid-until date, once per date.
 

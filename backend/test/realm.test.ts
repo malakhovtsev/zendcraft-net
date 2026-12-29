@@ -59,12 +59,14 @@ describe('panel and status', () => {
     );
     expect(realmStatus(r).content).toContain(`${LAMP_ON} **The Realm is open**`);
     expect(realmStatus(r).components[0].components[0]).toMatchObject({ style: 5, label: 'Join', url: 'https://realms.gg/AbCdEf' });
+    expect(realmStatus(r).components[0].components[1]).toMatchObject({ style: 5, label: 'Server page', url: 'https://zendcraft.net/bedrock/' });
   });
   it('expired: red, no Join, Realm ended greyed out', () => {
     const r = { until: '2027-01-20', inviteLink: 'https://realms.gg/AbCdEf' };
     expect(realmPanel(r).content).toContain('🔴 **Realm expired on 21 Jan 2027**');
     expect(realmPanel(r).components[1].components.find((b) => b.custom_id === 'realm:ended')!.disabled).toBe(true);
-    expect(realmStatus(r)).toMatchObject({ content: `${LAMP_OFF} **The Realm has expired**\n-# On 21 Jan 2027; ask an admin if you want it back`, components: [] });
+    expect(realmStatus(r)).toMatchObject({ content: `${LAMP_OFF} **The Realm has expired**\n-# On 21 Jan 2027; ask an admin if you want it back` });
+    expect(realmStatus(r).components[0].components).toEqual([expect.objectContaining({ label: 'Server page' })]);
     expect(realmStatus({}).content).toBe(`${LAMP_OFF} **The Realm has expired**\n-# Ask an admin if you want it back`);
   });
   it('only admins may press', () => {
