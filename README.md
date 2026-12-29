@@ -46,6 +46,7 @@ Game servers exist only while someone plays. The **Wake up** button in Discord b
 * [World map](docs/world-map.md): the renderer for 1.5.2 through modern worlds, and live player positions
 * [Discord bot](docs/discord-bot.md): the status message with its Wake up button, `/status`, `/wake-up` and the admin commands
 * [Deployment](docs/deployment.md): Terraform, CI/CD and pull request checks
+* [Maintenance](docs/maintenance.md): what is watched automatically, and the yearly version checklist
 * [Local development](docs/development.md)
 
 ## Tech Stack
