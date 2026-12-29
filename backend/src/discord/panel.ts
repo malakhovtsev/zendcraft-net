@@ -131,11 +131,9 @@ export function panelMessage(server: GameServerConfig, p: PanelRecord, online: n
       notes.push(`${by ? `Last woken by ${by} · takes` : 'Takes'} up to 5 minutes to wake`);
   }
   // Two blocks: what a player needs to join, then the state with one note
-  // (who woke it...) right above the Wake up button it goes with. Discord
-  // trims trailing blank lines; an invisible last one keeps the buttons from
-  // sitting right under the text.
+  // (who woke it...) right above the Wake up button it goes with.
   const serverBlock = [state, ...notes.map((n) => `-# ${n[0].toUpperCase()}${n.slice(1)}`)].filter(Boolean).join('\n');
-  const content = [join, serverBlock, '\u200b'].join('\n\n');
+  const content = [join, serverBlock].join('\n\n');
   // While it's up there's nothing to press; while waking, greyed out. A wake
   // that fails (or is cancelled) reports wake-failed, which brings it back,
   // and /wake-up still works.

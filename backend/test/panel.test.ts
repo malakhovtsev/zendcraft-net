@@ -8,10 +8,9 @@ vi.mock('../src/sessions/store', () => ({ updatePanel: mocks.updatePanel, listOn
 const { panelMessage, updatePanel } = await import('../src/discord/panel');
 const server = { slug: 'creative', label: 'Creative', idleSeconds: 1800, host: 'creative.zendcraft.net', port: 25565 } as never;
 // What a player needs to join comes first, then the server's state (no
-// region here: the test server has no location), then the invisible spacer
-// above the buttons
+// region here: the test server has no location), right above the buttons
 const top = '**IP:** `creative.zendcraft.net`\n**Version:** 1.17.1\n\n';
-const end = '\n\n\u200b';
+const end = '';
 const woke = { wokeBy: '123', wokeAt: '2026-12-27T10:00:00Z' };
 const button = (m: { components: { components: { custom_id: string }[] }[] }) => m.components[0]?.components[0]?.custom_id;
 
@@ -47,14 +46,14 @@ describe('status message', () => {
   it('a custom port: in the address, with a note not to share it, and no version until known', () => {
     const classic = { slug: 'classic', label: 'Classic', host: 'java.zendcraft.net', port: 21337 } as never;
     expect(panelMessage(classic, {}, 0).content).toBe(
-      `**IP:** \`java.zendcraft.net:21337\`\n-# Custom port for security reasons on older versions, don't share\n\n**Status:** Sleeping ${LAMP_OFF}\n-# Takes up to 5 minutes to wake\n\n\u200b`,
+      `**IP:** \`java.zendcraft.net:21337\`\n-# Custom port for security reasons on older versions, don't share\n\n**Status:** Sleeping ${LAMP_OFF}\n-# Takes up to 5 minutes to wake`,
     );
   });
 
   it('the waker under the state, the port note under the IP, the state last', () => {
     const classic = { slug: 'classic', label: 'Classic', host: 'java.zendcraft.net', port: 21337 } as never;
     expect(panelMessage(classic, { state: 'asleep', ...woke }, 0).content).toBe(
-      `**IP:** \`java.zendcraft.net:21337\`\n-# Custom port for security reasons on older versions, don't share\n\n**Status:** Sleeping ${LAMP_OFF}\n-# Last woken by <@123> <t:1798365600:R> · takes up to 5 minutes to wake\n\n\u200b`,
+      `**IP:** \`java.zendcraft.net:21337\`\n-# Custom port for security reasons on older versions, don't share\n\n**Status:** Sleeping ${LAMP_OFF}\n-# Last woken by <@123> <t:1798365600:R> · takes up to 5 minutes to wake`,
     );
   });
 
@@ -67,7 +66,7 @@ describe('status message', () => {
   it('mods: a link to the mods page with the counts', () => {
     const m = panelMessage(server, {}, 0, { version: '26.4.1', recommended: [{ title: 'Distant Horizons' }, { title: 'Sodium' }] });
     expect(m.content).toBe(
-      `**IP:** \`creative.zendcraft.net\`\n**Version:** 26.4.1\n**Mods:** [2 optional](<https://zendcraft.net/creative/mods/>)\n\n**Status:** Sleeping ${LAMP_OFF}\n-# Takes up to 5 minutes to wake\n\n\u200b`,
+      `**IP:** \`creative.zendcraft.net\`\n**Version:** 26.4.1\n**Mods:** [2 optional](<https://zendcraft.net/creative/mods/>)\n\n**Status:** Sleeping ${LAMP_OFF}\n-# Takes up to 5 minutes to wake`,
     );
   });
 

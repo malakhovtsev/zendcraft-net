@@ -29,7 +29,7 @@ function usePublished(info?: string) {
 
 function ModList({ mods, links = true }: { mods: ModEntry[]; links?: boolean }) {
   return (
-    <ul className={styles.list}>
+    <ol className={styles.list}>
       {mods.map((m) => (
         <li key={m.title}>
           {links ? (
@@ -42,7 +42,21 @@ function ModList({ mods, links = true }: { mods: ModEntry[]; links?: boolean }) 
           {isNew(m) && <span className={styles.new}>New</span>}
         </li>
       ))}
-    </ul>
+    </ol>
+  );
+}
+
+// One group in its own panel: a yellow heading with the count, what it means,
+// then the numbered list.
+function Group({ title, note, mods, links }: { title: string; note: string; mods: ModEntry[]; links?: boolean }) {
+  return (
+    <section className={styles.group}>
+      <h3 className={styles.heading}>
+        {title} <span className={styles.count}>{mods.length}</span>
+      </h3>
+      <p className={styles.note}>{note}</p>
+      <ModList mods={mods} links={links} />
+    </section>
   );
 }
 
@@ -61,27 +75,12 @@ export default function ModsPage({ server }: { server: ServerConfig }) {
       </p>
       <br />
 
-      {required.length > 0 && (
-        <section>
-          <h3>Required to join</h3>
-          <ModList mods={required} />
-        </section>
-      )}
-
+      {required.length > 0 && <Group title="Required to join" note="Install these in your game first" mods={required} />}
       {optional.length > 0 && (
-        <section>
-          <h3>Optional</h3>
-          <p className={styles.note}>Not needed to join, but they make the game look or run better</p>
-          <ModList mods={optional} />
-        </section>
+        <Group title="Optional" note="Not needed to join, but they make the game look or run better" mods={optional} />
       )}
-
       {onServer.length > 0 && (
-        <section>
-          <h3>On the server</h3>
-          <p className={styles.note}>They run fully on the server: nothing to install</p>
-          <ModList mods={onServer} links={false} />
-        </section>
+        <Group title="On the server" note="They run fully on the server: nothing to install" mods={onServer} links={false} />
       )}
 
       {published && !required.length && !optional.length && !onServer.length && <p>No mods: plain Minecraft.</p>}
