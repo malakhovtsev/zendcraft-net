@@ -112,12 +112,12 @@ describe('buttons', () => {
     });
   });
 
-  it('the Bedrock status channel is green while paid up, orange once expired', async () => {
+  it('the Bedrock status channel is green while paid up, red once expired', async () => {
     await realmAction('paid');
-    expect(mocks.dot).toHaveBeenLastCalledWith('bedrock-status', 'up');
+    expect(mocks.dot).toHaveBeenLastCalledWith('bedrock-status', 'green');
     mocks.record.until = '2027-03-01';
     await realmAction('ended');
-    expect(mocks.dot).toHaveBeenLastCalledWith('bedrock-status', 'off');
+    expect(mocks.dot).toHaveBeenLastCalledWith('bedrock-status', 'red');
   });
 
   it('Realm ended expires it as of yesterday', async () => {

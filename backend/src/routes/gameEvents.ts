@@ -90,7 +90,7 @@ router.post('/game-events', express.json({ limit: '64kb' }), async (req, res) =>
   if (last) {
     const live = last.type !== 'stop' && last.type !== 'wake-failed';
     try {
-      await setLiveDot(config, live ? 'up' : last.type === 'stop' ? 'off' : 'failed');
+      await setLiveDot(config, live ? 'green' : last.type === 'stop' ? 'orange' : 'red');
     } catch (err) {
       console.error('Live dot not updated:', (err as Error).message);
     }

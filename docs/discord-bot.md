@@ -22,7 +22,7 @@ Each server's category has a read-only leaderboard channel (`leaderboardChannelI
 
 ## Live dot
 
-Each server's status channel name starts with a dot in the site's colours: `🟢-status` while it's up, `🟠-status` while it's asleep or waking, `🔴-status` when a wake didn't start (the Bedrock Realm's: green while paid up, orange once expired). Only the colour changes, so the name keeps its shape. It follows the agent's `up` event (sent once Minecraft answers), any `join`, the `stop` event and the wake workflow's `wake-failed`. Discord allows two renames per channel per 10 minutes (each channel separately, so waking several servers at once is fine), so it shows only up or down, waking stays orange, and if a rename is refused the next event puts it right.
+Each server's status channel name starts with a dot in the site's colours: `🟢-status` while it's up, `🟠-status` while it's asleep or waking, `🔴-status` when a wake didn't start (the Bedrock Realm's: green while paid up, red once expired, as on the site). Only the colour changes, so the name keeps its shape. It follows the agent's `up` event (sent once Minecraft answers), any `join`, the `stop` event and the wake workflow's `wake-failed`. Discord allows two renames per channel per 10 minutes (each channel separately, so waking several servers at once is fine), so it shows only up or down, waking stays orange, and if a rename is refused the next event puts it right.
 
 The bot needs **Manage Channels** on each status channel (including Bedrock's), and only there: not on the categories or the other channels, so a leaked token could at worst rename or delete a status channel (it holds only the bot's message, which the bot posts again; a new channel means a new `panelChannelId` in `servers.json`).
 

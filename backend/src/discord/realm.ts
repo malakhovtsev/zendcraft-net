@@ -122,10 +122,10 @@ export async function showRealmPanel(r?: RealmRecord) {
   if (statusChannelId()) {
     const id = await keep(statusChannelId(), r.statusMessageId, realmStatus(r));
     if (id) await store.setRealm({ statusMessageId: id });
-    // "🟢-status" while it's paid up, "🟠-status" once expired, like the
-    // Java servers' status channels.
+    // "🟢-status" while it's paid up, "🔴-status" once expired (the site
+    // shows expired in red), like the Java servers' status channels.
     try {
-      await setChannelDot(statusChannelId(), isActive(r.until) ? 'up' : 'off');
+      await setChannelDot(statusChannelId(), isActive(r.until) ? 'green' : 'red');
     } catch (err) {
       console.error('Bedrock status channel rename failed', err);
     }
