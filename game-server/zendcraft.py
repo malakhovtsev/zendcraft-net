@@ -352,9 +352,11 @@ def restore():
             tar.extractall(SERVER_DIR, filter="data")
     # The ZendCraft icon in the server list, unless the world brings its own
     # (1.7+ shows it; older versions ignore the file).
-    # Backups pause saving with console commands; operators needn't see them.
     if (SERVER_DIR / "server.properties").exists():
+        # Backups pause saving with console commands; operators needn't see them.
         write_property("broadcast-console-to-ops", "false")
+        # The same description in everyone's server list: "ZendCraft.net - Creative".
+        write_property("motd", f"ZendCraft.net - {LABEL}")
     icon = Path("/etc/zendcraft/server-icon.png")
     if icon.exists() and not (SERVER_DIR / "server-icon.png").exists():
         shutil.copyfile(icon, SERVER_DIR / "server-icon.png")
