@@ -47,3 +47,18 @@ jobs:
                   curl -fsS -H 'Content-Type: application/json' -d @- "$WEBHOOK" > /dev/null
               fi
             done
+
+  # A broken run tells the admins, so a quiet failure doesn't go unnoticed.
+  report-failure:
+    needs: [watch]
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tell the admins
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_ADMIN_WEBHOOK_URL }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          jq -n --arg c "⚠️ **The stuck-server watch failed**
+          -# $RUN" '{content: $c, allowed_mentions: {parse: []}}' |
+            curl -fsS -H 'Content-Type: application/json' -d @- "$WEBHOOK" > /dev/null

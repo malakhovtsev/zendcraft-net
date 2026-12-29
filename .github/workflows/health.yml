@@ -1,0 +1,99 @@
+name: Monthly Health Check
+
+# Once a month, the slow-rot checks nobody would notice until it's too late:
+#  - GitHub turns off a public repo's scheduled workflows after 60 days
+#    without commits; enabling them again resets that clock.
+#  - Every server's latest world backup is downloaded and checked: its
+#    SHA-256 matches the one recorded at upload, and it holds a world. Only
+#    server names, sizes and dates reach the log (worlds hold player names).
+# Problems go to the admin channel; a quiet month posts nothing.
+on:
+  schedule:
+    - cron: '0 6 1 * *' # the 1st, 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+  actions: write # to keep the scheduled workflows enabled
+
+env:
+  AWS_REGION: us-east-2
+  DEPLOY_ROLE_ARN: arn:aws:iam::476287788555:role/zendcraft-github-deploy
+  BACKUP_BUCKET: zendcraft-world-backups-476287788555
+
+jobs:
+  keep-alive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Keep the scheduled workflows enabled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for wf in game-server-watch.yml map-render.yml health.yml; do
+            gh workflow enable "$wf" --repo "$GITHUB_REPOSITORY"
+            echo "$wf enabled"
+          done
+
+  backups:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Check each server's latest backup
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_ADMIN_WEBHOOK_URL }}
+        run: |
+          problems=""
+          for slug in $(jq -r 'keys[]' game-server/servers.json); do
+            id=$(jq -r --arg s "$slug" '.[$s].id' game-server/servers.json)
+            label=$(jq -r --arg s "$slug" '.[$s].label' game-server/servers.json)
+            key="$id/world.tar.gz"
+            if ! head=$(aws s3api head-object --bucket "$BACKUP_BUCKET" --key "$key" 2>/dev/null); then
+              problems+="- **$label**: no backup found"$'\n'
+              continue
+            fi
+            want=$(jq -r '.Metadata.sha256 // ""' <<< "$head")
+            when=$(jq -r '.LastModified' <<< "$head")
+            aws s3api get-object --bucket "$BACKUP_BUCKET" --key "$key" world.tar.gz > /dev/null
+            size=$(du -h world.tar.gz | cut -f1)
+            got=$(sha256sum world.tar.gz | cut -d' ' -f1)
+            if [ "$got" != "$want" ]; then
+              problems+="- **$label**: its backup doesn't match its recorded checksum"$'\n'
+            elif ! tar -tzf world.tar.gz 2>/dev/null | grep -qE '^(\./)?world/level\.dat$'; then
+              problems+="- **$label**: its backup is unreadable or has no world"$'\n'
+            else
+              echo "$label: ok ($size, backed up $when)"
+            fi
+            rm -f world.tar.gz
+          done
+          if [ -n "$problems" ]; then
+            printf '%s' "$problems"
+            msg="⚠️ **Monthly backup check found problems**
+          ${problems}-# The newest good backup is still among the bucket's earlier versions."
+            jq -n --arg c "$msg" '{content: $c, allowed_mentions: {parse: []}}' |
+              curl -fsS -H 'Content-Type: application/json' -d @- "$WEBHOOK" > /dev/null
+          fi
+
+  # Anything that broke the checks themselves (the problems above are posted
+  # by the backup check).
+  report-failure:
+    needs: [keep-alive, backups]
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tell the admins
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_ADMIN_WEBHOOK_URL }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          jq -n --arg c "⚠️ **The monthly health check failed**
+          -# $RUN" '{content: $c, allowed_mentions: {parse: []}}' |
+            curl -fsS -H 'Content-Type: application/json' -d @- "$WEBHOOK" > /dev/null
