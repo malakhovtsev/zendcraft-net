@@ -70,10 +70,15 @@ export default function ModsPage({ server }: { server: ServerConfig }) {
     <main className={styles.main}>
       <h2>{server.nav} mods</h2>
       <br />
-      <p>
-        Install them in your own game. In Prism: <b>Mods → Download mods</b>, or from <b>Modrinth</b>.
-      </p>
-      <br />
+      {/* How to install, only when there's something players can install */}
+      {(required.length > 0 || optional.length > 0) && (
+        <>
+          <p>
+            Install them in your own game. In Prism: <b>Mods → Download mods</b>, or from <b>Modrinth</b>.
+          </p>
+          <br />
+        </>
+      )}
 
       {required.length > 0 && <Group title="Required to join" note="Install these in your game first" mods={required} />}
       {optional.length > 0 && (
@@ -83,7 +88,11 @@ export default function ModsPage({ server }: { server: ServerConfig }) {
         <Group title="On the server" note="They run fully on the server: nothing to install" mods={onServer} links={false} />
       )}
 
-      {published && !required.length && !optional.length && !onServer.length && <p>No mods: plain Minecraft.</p>}
+      {published && !required.length && !optional.length && !onServer.length && (
+        <p>
+          <b>Vanilla</b>
+        </p>
+      )}
 
       <br />
       <p>
