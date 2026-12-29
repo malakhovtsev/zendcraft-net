@@ -1,4 +1,4 @@
-import { LAMP_OFF, LAMP_ON } from '../src/discord/format';
+import { FLAG_DE, FLAG_US, LAMP_OFF, LAMP_ON } from '../src/discord/format';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ discord: vi.fn(), updatePanel: vi.fn(), listOnline: vi.fn() }));
@@ -136,9 +136,9 @@ describe('updating the status message', () => {
   it('the region with its flag goes under the IP: where it last ran, else servers.json', () => {
     const here = { ...server, location: 'fsn1' };
     expect(panelMessage(here, {}, 0, { version: '26.4.1' }).content).toContain(
-      '**IP:** `creative.zendcraft.net`\n**Region:** Germany 🇩🇪\n**Version:** 26.4.1\n\n',
+      `**IP:** \`creative.zendcraft.net\`\n**Region:** Germany ${FLAG_DE}\n**Version:** 26.4.1\n\n`,
     );
-    expect(panelMessage(here, {}, 0, { location: 'ash' }).content).toContain('**Region:** US East 🇺🇸\n');
-    expect(panelMessage(here, {}, 0).content).toContain('**Region:** Germany 🇩🇪\n');
+    expect(panelMessage(here, {}, 0, { location: 'ash' }).content).toContain(`**Region:** US East ${FLAG_US}\n`);
+    expect(panelMessage(here, {}, 0).content).toContain(`**Region:** Germany ${FLAG_DE}\n`);
   });
 });
