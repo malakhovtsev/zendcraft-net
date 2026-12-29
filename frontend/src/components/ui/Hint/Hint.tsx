@@ -59,11 +59,6 @@ const Hint = ({ text, children, underline = true, className = '' }: HintProps) =
       }}
     >
       <span className={underline ? styles.underline : undefined}>{children}</span>
-      {underline && (
-        <span className={styles.tapCue} aria-hidden="true">
-          ?
-        </span>
-      )}
       <span
         id={id}
         role="tooltip"
