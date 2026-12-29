@@ -61,7 +61,7 @@ resource "aws_cloudwatch_log_group" "map_trigger" {
 resource "aws_lambda_function" "map_trigger" {
   function_name    = local.map_trigger_function_name
   role             = aws_iam_role.map_trigger.arn
-  runtime          = "nodejs22.x"
+  runtime          = "nodejs24.x"
   handler          = "index.handler"
   filename         = data.archive_file.map_trigger.output_path
   source_code_hash = data.archive_file.map_trigger.output_base64sha256

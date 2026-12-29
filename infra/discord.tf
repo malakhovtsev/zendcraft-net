@@ -159,7 +159,7 @@ resource "aws_cloudwatch_log_group" "discord" {
 resource "aws_lambda_function" "discord" {
   function_name    = local.discord_function_name
   role             = aws_iam_role.discord.arn
-  runtime          = "nodejs22.x"
+  runtime          = "nodejs24.x"
   handler          = "index.handler"
   filename         = data.archive_file.discord_placeholder.output_path
   source_code_hash = data.archive_file.discord_placeholder.output_base64sha256
