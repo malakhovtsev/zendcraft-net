@@ -8,3 +8,11 @@
   display: block;
   text-align: left;
 }
+
+/* The line under a hover list (e.g. whether players need the mods too) */
+.hintNote {
+  display: block;
+  margin-top: 0.4em;
+  text-align: left;
+  color: var(--status-good, #55ff55);
+}
