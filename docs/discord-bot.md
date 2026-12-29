@@ -20,7 +20,7 @@ Admin commands only run in the admin-only channel, since their replies name play
 
 Each server's category has a read-only leaderboard channel (`leaderboardChannelId` in `servers.json`) where the bot keeps one message: a table of the top 10 by time played, then a 🏆 Leaders table with who leads each stat (names over 12 characters are cut with "…" so both tables fit a phone). Servers from 1.7 on show Minecraft's own all-time stats (time, distance, deaths, mob kills, blocks placed), which the agent reads from `world/stats/` (`world/players/stats/` from 26.x) at start, every 10 minutes when they change, and at sleep; names come from `usercache.json` or, on servers that check accounts, Mojang's profile lookup. Classic (1.5.2 keeps stats on the player's computer) shows what the agent records: time played since July 2025, distance and deaths since December 2026. Whenever a player leaves, dies, new stats arrive or the server stops, the API edits that message, finding its own among the channel's latest, or posts it the first time. Nicknames show there because only that server's players can see the channel; the site never shows them. Posting without a command needs the bot's own token, kept in the SSM parameter `/zendcraft/discord/bot-token` (only the API can read it; Terraform creates the parameter and the token is put in by hand, so it's never in Terraform's state). A Discord problem never holds up recording the events: the next session refreshes it anyway.
 
-## Live dot
+## Status channel dot
 
 Each server's status channel name starts with a dot in the site's colours: `🟢-status` while it's up, `🟠-status` while it's asleep or waking, `🔴-status` when a wake didn't start (the Bedrock Realm's: green while paid up, red once expired, as on the site). Only the colour changes, so the name keeps its shape. It follows the agent's `up` event (sent once Minecraft answers), any `join`, the `stop` event and the wake workflow's `wake-failed`. Discord allows two renames per channel per 10 minutes (each channel separately, so waking several servers at once is fine), so it shows only up or down, waking stays orange, and if a rename is refused the next event puts it right.
 
@@ -43,3 +43,13 @@ A Realm is Microsoft's, and reading it would need an account signed in to Micros
 * **The site** shows Active (until the date, on hover) or Expired, and the settings, from `/api/realm`. Its region stays "Automatic" with the Earth flag, since a Realm runs near whoever joins.
 * **Once a day** (EventBridge, 14:00 UTC) the bot redraws both messages, so a date passing shows as Expired, and posts a reminder in the panel's channel 5 days before the paid-until date, once per date.
 
+
+## Expiry checks
+
+Once a day, with the Realm's check, [`health.ts`](../backend/src/discord/health.ts) looks at what expires on its own and warns in the admin channel 30, 7 and 1 days ahead, on the day, and once expired (each step posted once; the table's `CONFIG` / `HEALTH` item remembers what was sent):
+
+* **The GitHub token** the bot starts wakes with (GitHub reports its expiry on any call). Wakes stop working without it.
+* **zendcraft.net** at the registry (the `.net` RDAP record): Namecheap auto-renews; a warning means it hasn't.
+* **The site's HTTPS certificate**: ACM renews it; a warning means renewal is stuck.
+
+A check that can't tell (GitHub refusing the token, the registry not answering) is reported once, and forgotten when it works again. The Hetzner and Discord bot tokens don't expire.
