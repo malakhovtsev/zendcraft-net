@@ -263,7 +263,7 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
       )}
       {recommended.length > 0 && (
         <p>
-          <Hint text="Not needed to join, but they make the game look or run better. Find them in Prism (Mods → Download mods)">
+          <Hint text="Not needed to join, but they make the game look or run better. All of them are on Modrinth">
             <span>Optional mods</span>
           </Hint>
           :{' '}
