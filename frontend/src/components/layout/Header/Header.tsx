@@ -15,7 +15,9 @@ export default function Header() {
     ? currentPath.slice(0, -1)
     : currentPath;
 
-  const backgroundImage = `url("${findServer(cleanPathname.slice(1))?.headerImage ?? '/images/header/home.webp'}")`;
+  // The server a page belongs to: /creative/ and /creative/mods/ alike
+  const section = cleanPathname.split('/')[1] ?? '';
+  const backgroundImage = `url("${findServer(section)?.headerImage ?? '/images/header/home.webp'}")`;
 
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -53,7 +55,7 @@ export default function Header() {
             <Link
               key={server.slug}
               href={`/${server.slug}`}
-              className={`${styles.navLink} ${cleanPathname === `/${server.slug}` ? styles.navLinkActive : ''}`}
+              className={`${styles.navLink} ${section === server.slug ? styles.navLinkActive : ''}`}
             >
               {server.nav}
             </Link>

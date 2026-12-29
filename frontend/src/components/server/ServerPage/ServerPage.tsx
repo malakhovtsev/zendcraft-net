@@ -8,7 +8,7 @@ import YouTubeShorts from '@/components/media/YouTubeShorts/YouTubeShorts';
 import ServerStatus, { ServerStatusData } from '@/components/server/ServerStatus/ServerStatus';
 import { DISCORD_INVITE, LOCATIONS, ServerConfig } from '@/config/servers';
 import styles from './ServerPage.module.css';
-import RECOMMENDED_MODS from '../../../../public/recommended-mods.json';
+import { modEntries, recommendedFor } from '@/config/mods';
 
 const POLL_MS = 10_000;
 
@@ -73,8 +73,9 @@ interface ServerInfo {
   difficulty?: string
   gameMode?: string
   mods?: string[]
-  // The mods players need too; absent when the server can't tell
-  clientMods?: string[]
+  // The mods players need too (titles, or { title, slug, added }); absent
+  // when the server can't tell
+  clientMods?: unknown
   location?: string // Hetzner's, e.g. fsn1
   gameRules?: Record<string, boolean | number> // only the ones the world changed
 }
@@ -131,7 +132,7 @@ function useDetails(server: ServerConfig) {
   };
   const details = server.details.map(([label, value]): [string, string] => [label, published[label] || value]);
   const rules = Object.entries(info?.gameRules ?? {}).map(ruleLine).sort();
-  return { details, mods: info?.mods ?? [], clientMods: info?.clientMods, rules, place: info?.location ? LOCATIONS[info.location] : undefined };
+  return { details, mods: info?.mods ?? [], clientMods: info?.clientMods === undefined ? undefined : modEntries(info.clientMods).map((m) => m.title), rules, place: info?.location ? LOCATIONS[info.location] : undefined };
 }
 
 // A Realm's Active or Expired, read once (it changes on paydays, not minutes).
@@ -179,7 +180,7 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
         : liveStatus);
   const { details, mods, clientMods, rules, place } = useDetails(server);
   // Mods worth adding on the player's side (also in the Discord status message)
-  const recommended: string[] = (RECOMMENDED_MODS as Record<string, string[]>)[server.slug] ?? [];
+  const recommended = recommendedFor(server.slug).map((m) => m.title);
   // Where it last ran, if it published that (it can move)
   const region = place?.region ?? server.region;
   const RegionFlag = region.flag ? Flag[region.flag] : null;
