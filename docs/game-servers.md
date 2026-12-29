@@ -42,4 +42,4 @@ Modern started with no world to restore, and a restore refuses an archive withou
 
 ## Rolling back
 
-Every backup (each sleep, and nightly while a server runs) is a version of `<id>/world.tar.gz`; the bucket keeps the 10 newest earlier versions, and older ones for 90 days. Game servers can upload but never delete, so a compromised server can't erase the history. `/rollback` in the admin channel lists them and restores one while the server sleeps (see [Discord bot](discord-bot.md)); the next `/wake-up` starts from it, and the map redraws from it.
+Every backup (each sleep, and nightly while a server runs) is a version of `<id>/world.tar.gz`; the bucket keeps the 10 newest earlier versions, and older ones for 90 days. Distant Horizons' cache of far terrain (`DistantHorizons.sqlite*`, most of Creative's size) is left out: the mod rebuilds it from the world's chunks and seed after each wake. Game servers can upload but never delete, so a compromised server can't erase the history. `/rollback` in the admin channel lists them and restores one while the server sleeps (see [Discord bot](discord-bot.md)); the next `/wake-up` starts from it, and the map redraws from it.
