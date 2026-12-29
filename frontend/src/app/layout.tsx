@@ -16,6 +16,13 @@ export const metadata: Metadata = {
     type: 'website',
     images: ['/social-preview.jpg'],
   },
+  // X (Twitter) and some chat apps: the large image card.
+  twitter: {
+    card: 'summary_large_image',
+    title: 'ZendCraft.net',
+    description: 'Your neighborhood Minecraft Bedrock and Java Servers for Whitelisted friends.',
+    images: ['/social-preview.jpg'],
+  },
   icons: {
     icon: [
       { url: '/favicon/favicon-96x96.png', sizes: '96x96', type: 'image/png' },
