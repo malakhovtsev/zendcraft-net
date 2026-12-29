@@ -5,12 +5,12 @@ import { PanelRecord } from '../sessions/store';
 import { botConfigured, discord } from './botApi';
 
 // One message per server in its read-only status channel, kept up to date:
-//   (unlit lamp) **Sleeping**
-//   -# Last woken by @someone 3 days ago
-//
 //   IP and region (where to connect)
 //
 //   Version, required mods, optional mods (what to run)
+//
+//   (unlit lamp) **Sleeping**
+//   -# Last woken by @someone 3 days ago
 //   [(bell) Wake up] [Server page]
 // The button wakes it (see wakeButton in commands.ts); game events and the
 // wake workflow move it along. Names are Discord mentions that never ping,
@@ -118,10 +118,11 @@ export function panelMessage(server: GameServerConfig, p: PanelRecord, online: n
       if (by) notes.push(`Last woken by ${by}`);
       notes.push('Waking up takes up to 5 minutes');
   }
-  // Three blocks: the state with its note (who woke it...), where to
-  // connect, what to run. Discord trims trailing blank lines; an invisible
-  // last one keeps the buttons from sitting right under the text.
-  const content = [state + notes.map((n) => `\n-# ${n}`).join(''), connect, game, '\u200b'].filter(Boolean).join('\n\n');
+  // Three blocks: where to connect, what to run, then the state with its
+  // note (who woke it...) last, right above the Wake up button it goes
+  // with. Discord trims trailing blank lines; an invisible last one keeps
+  // the buttons from sitting right under the text.
+  const content = [connect, game, state + notes.map((n) => `\n-# ${n}`).join(''), '\u200b'].filter(Boolean).join('\n\n');
   // While it's up there's nothing to press; while waking, greyed out. A wake
   // that fails (or is cancelled) reports wake-failed, which brings it back,
   // and /wake-up still works.
