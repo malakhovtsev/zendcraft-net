@@ -37,7 +37,7 @@ const REGIONS: Record<string, string> = {
 export interface PanelInfo {
   version?: string;
   location?: string;
-  // Mods players must install: [] none, undefined can't tell
+  // Mods players must install (the server's clientMods)
   required?: string[];
   recommended?: string[]; // worth adding on the player's side
 }
@@ -66,9 +66,7 @@ async function publishedInfo(server: GameServerConfig): Promise<PanelInfo> {
   return {
     version: ok(info.version),
     location: ok(info.location),
-    // No mods at all: nothing to install. Mods without the list, or nothing
-    // published yet: can't tell, so it says nothing.
-    required: !info.version ? undefined : info.mods === undefined ? [] : modNames(info.clientMods),
+    required: modNames(info.clientMods),
     recommended: modNames(recommended[server.slug]),
   };
 }
@@ -92,7 +90,8 @@ export function panelMessage(server: GameServerConfig, p: PanelRecord, online: n
   // What to run: the version, and the mods to install (required) or add.
   const game = [
     version && `**Version:** ${version}`,
-    required && (required.length ? `**Required client mods:**\n${codeBlock(required)}` : '**Required client mods:** none'),
+    // Only when players must install something; nothing to say otherwise.
+    required?.length && `**Required client mods:**\n${codeBlock(required)}`,
     recommended?.length && `**Optional client mods:**\n${codeBlock(recommended)}\n-# Not needed to join: they make the game look or run better. Find them in Prism (Mods → Download mods)`,
   ]
     .filter(Boolean)

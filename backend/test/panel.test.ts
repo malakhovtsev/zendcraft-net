@@ -63,10 +63,10 @@ describe('status message', () => {
     expect(button(m)).toBe('wake:creative');
   });
 
-  it('mods: none required, optional ones in a code block', () => {
+  it('mods: no required line when none are needed, optional ones in a code block', () => {
     const m = panelMessage(server, {}, 0, { version: '26.4.1', required: [], recommended: ['Distant Horizons', 'Sodium'] });
     expect(m.content).toContain(
-      "**Version:** 26.4.1\n**Required client mods:** none\n**Optional client mods:**\n```\nDistant Horizons\nSodium\n```\n-# Not needed to join: they make the game look or run better. Find them in Prism (Mods → Download mods)\n\n",
+      "**Version:** 26.4.1\n**Optional client mods:**\n```\nDistant Horizons\nSodium\n```\n-# Not needed to join: they make the game look or run better. Find them in Prism (Mods → Download mods)\n\n",
     );
   });
 
@@ -108,7 +108,7 @@ describe('updating the status message', () => {
     expect(mocks.discord).toHaveBeenCalledWith('/channels/chan/messages/m', expect.objectContaining({ method: 'PATCH' }));
   });
 
-  it('required mods from what the server published; nothing when it published nothing', async () => {
+  it('required mods from what the server published; no line when there are none or it can\'t tell', async () => {
     mocks.updatePanel.mockReset().mockResolvedValue({ state: 'asleep', messageId: 'm' });
     mocks.discord.mockReset().mockResolvedValue(null);
     const sent = async (info: object, recommended: object = { creative: ['Sodium'] }) => {
@@ -118,7 +118,8 @@ describe('updating the status message', () => {
       await updatePanel(configured, {});
       return JSON.parse(mocks.discord.mock.lastCall![1].body).content as string;
     };
-    expect(await sent({ version: '1.5.2' })).toContain('**Required client mods:** none\n**Optional client mods:**\n```\nSodium\n```');
+    expect(await sent({ version: '1.5.2' })).toContain('**Version:** 1.5.2\n**Optional client mods:**\n```\nSodium\n```');
+    expect(await sent({ version: '26.4.1', mods: ['Lithium'], clientMods: [] })).not.toContain('Required');
     expect(await sent({ version: '26.4.1', mods: ['Lithium', 'Create'], clientMods: ['Create'] })).toContain('**Required client mods:**\n```\nCreate\n```');
     expect(await sent({ version: '26.4.1', mods: ['Mystery'] })).not.toContain('Required');
     expect(await sent({}, {})).not.toContain('mods');
