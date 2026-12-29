@@ -3,6 +3,7 @@ import { PutParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { getServerStatus } from '../gameServer/status';
 import { findServer } from '../gameServer/hetzner';
 import { findGameServer, GameServerConfig, gameServer, gameServers } from '../config';
+import { addonCommand } from './addons';
 import { budgetCommand, budgetRefusal } from './budget';
 import { updatePanel, WAKE_BUTTON } from './panel';
 import { currentSetup, describe, MemoryGb, Region, resolveSetup, runningVersion, saveSetup, SLUG } from './setup';
@@ -276,6 +277,10 @@ export async function handleCommand(interaction: Interaction): Promise<Reply> {
     case 'budget': {
       const set = option(interaction, 'set');
       return say(await budgetCommand(set === '' ? undefined : Number(set)));
+    }
+    case 'addon': {
+      const sub = interaction.data?.options?.[0]?.name ?? 'list';
+      return say(await addonCommand(sub, option(interaction, 'name')));
     }
     case 'players':
       return say(await players(pickedServer(interaction)!));

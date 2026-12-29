@@ -136,14 +136,17 @@ function useRealmStatus(realm: { api: string } | null) {
   const [status, setStatus] = useState<ServerStatusData | null>(null);
   // Its settings as the admin set them in Discord (Achievements, Difficulty…)
   const [settings, setSettings] = useState<Record<string, string>>({});
+  // Its Marketplace add-ons, as admins list them with /addon
+  const [addons, setAddons] = useState<string[]>([]);
   const api = realm?.api ?? null;
 
   useEffect(() => {
     if (!api) return;
     fetch(api)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Realm status answered ${r.status}`))))
-      .then(({ active, until, expiredOn, settings }: { active: boolean; until: string | null; expiredOn?: string | null; settings?: Record<string, string> }) => {
+      .then(({ active, until, expiredOn, settings, addons }: { active: boolean; until: string | null; expiredOn?: string | null; settings?: Record<string, string>; addons?: string[] }) => {
         setSettings(settings ?? {});
+        setAddons(addons ?? []);
         setStatus(
           active && until
             ? { online: true, playerCount: 0, activeUntil: until }
@@ -153,7 +156,7 @@ function useRealmStatus(realm: { api: string } | null) {
       .catch(() => setStatus({ state: 'unavailable', online: false, playerCount: 0 }));
   }, [api]);
 
-  return { status, settings, loading: api !== null && status === null };
+  return { status, settings, addons, loading: api !== null && status === null };
 }
 
 export default function ServerPage({ server }: { server: ServerConfig }) {
@@ -236,6 +239,14 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
           Mods:{' '}
           <Hint text={bullets(mods)}>
             <b>{mods.length}</b>
+          </Hint>
+        </p>
+      )}
+      {realm.addons.length > 0 && (
+        <p>
+          Add-ons:{' '}
+          <Hint text={bullets(realm.addons)}>
+            <b>{realm.addons.length}</b>
           </Hint>
         </p>
       )}

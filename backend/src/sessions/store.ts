@@ -255,6 +255,7 @@ export interface RealmRecord {
   inviteLink?: string; // https://realms.gg/<code>, for the Join button
   statusMessageId?: string; // the public status message in the Bedrock channel
   settings?: Record<string, string>; // Achievements, Difficulty… as the site lists them
+  addons?: string[]; // Marketplace add-ons, as /addon lists them
 }
 
 export async function getRealm(): Promise<RealmRecord> {
@@ -265,8 +266,8 @@ export async function getRealm(): Promise<RealmRecord> {
       ExpressionAttributeValues: { ':pk': 'CONFIG', ':sk': 'REALM' },
     }),
   );
-  const { until, reminder, remindedFor, panelMessageId, inviteLink, statusMessageId, settings } = (r.Items?.[0] ?? {}) as RealmRecord;
-  return { until, reminder, remindedFor, panelMessageId, inviteLink, statusMessageId, settings };
+  const { until, reminder, remindedFor, panelMessageId, inviteLink, statusMessageId, settings, addons } = (r.Items?.[0] ?? {}) as RealmRecord;
+  return { until, reminder, remindedFor, panelMessageId, inviteLink, statusMessageId, settings, addons };
 }
 
 // Sets the given fields; null removes one. Names go through #placeholders,
