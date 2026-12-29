@@ -92,8 +92,8 @@ export function panelMessage(server: GameServerConfig, p: PanelRecord, online: n
   // What to run: the version, and the mods to install (required) or add.
   const game = [
     version && `**Version:** ${version}`,
-    required && (required.length ? `**Required mods:**\n${codeBlock(required)}` : '**Required mods:** none'),
-    recommended?.length && `**Optional mods:**\n${codeBlock(recommended)}\n-# Not needed to join: they make the game look or run better. Find them in Prism (Mods → Download mods)`,
+    required && (required.length ? `**Required client mods:**\n${codeBlock(required)}` : '**Required client mods:** none'),
+    recommended?.length && `**Optional client mods:**\n${codeBlock(recommended)}\n-# Not needed to join: they make the game look or run better. Find them in Prism (Mods → Download mods)`,
   ]
     .filter(Boolean)
     .join('\n');
