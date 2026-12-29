@@ -230,8 +230,9 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
         <p>
           Gamerules:{' '}
           <Hint text={bullets(rules)}>
-            <b>{rules.length} changed</b>
-          </Hint>
+            <b>{rules.length}</b>
+          </Hint>{' '}
+          changed
         </p>
       )}
       {mods.length > 0 && (
