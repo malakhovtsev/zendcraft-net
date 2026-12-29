@@ -112,7 +112,7 @@ export const servers: ServerConfig[] = [
       ['Version', '26.4.1'],
       ['Difficulty', 'NORMAL'],
       // Changes with each reset (a new season)
-      ['World started', 'December 2026'],
+      ['World started', 'Dec 2026'],
     ],
     info: '/info/java-modern.json',
     regions: ['Germany', 'US East'],
