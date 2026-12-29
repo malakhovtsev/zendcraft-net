@@ -5,12 +5,10 @@ import { PanelRecord } from '../sessions/store';
 import { botConfigured, discord } from './botApi';
 
 // One message per server in its read-only status channel, kept up to date:
-//   IP and region (where to connect)
+//   IP, version, mods (what a player needs to join)
 //
-//   Version, required mods, optional mods (what to run)
-//
-//   **Status:** Sleeping (unlit lamp), as the site words it
-//   -# Last woken by @someone 3 days ago
+//   Region, then **Status:** Sleeping (unlit lamp), as the site words it
+//   -# Last woken by @someone 3 days ago · takes up to 5 minutes to wake
 //   [(bell) Wake up] [Server page]
 // The button wakes it (see wakeButton in commands.ts); game events and the
 // wake workflow move it along. Names are Discord mentions that never ping,
@@ -71,28 +69,23 @@ async function publishedInfo(server: GameServerConfig): Promise<PanelInfo> {
   };
 }
 
-const codeBlock = (lines: string[]) => ['```', ...lines, '```'].join('\n');
 
 // The channel sits in the server's category, so the message doesn't name it.
 // Words and colours as on the site: green online, orange off, red broken.
 export function panelMessage(server: GameServerConfig, p: PanelRecord, online: number, info: PanelInfo = {}) {
   const { version, required, recommended } = info;
   const region = REGIONS[info.location ?? server.location ?? ''];
-  // Where to connect (always there: people copy it while it's still waking
-  // up), with the port's note.
-  const connect = [
+  // What a player needs to join: the address (always there: people copy it
+  // while it's still waking up) with the port's note, the version, and the
+  // mods to install (required) or add, as one line each.
+  const join = [
     `**IP:** \`${address(server)}\``,
-    region && `**Region:** ${region}`,
     server.port !== 25565 && "-# Custom port for security reasons on older versions, don't share",
-  ]
-    .filter(Boolean)
-    .join('\n');
-  // What to run: the version, and the mods to install (required) or add.
-  const game = [
     version && `**Version:** ${version}`,
     // Only when players must install something; nothing to say otherwise.
-    required?.length && `**Required client mods:**\n${codeBlock(required)}`,
-    recommended?.length && `**Optional client mods:**\n${codeBlock(recommended)}\n-# Not needed to join: they make the game look or run better. Find them in Prism (Mods → Download mods)`,
+    required?.length && `**Required client mods:** ${required.join(', ')}`,
+    recommended?.length && `**Optional client mods:** ${recommended.join(', ')}`,
+    (required?.length || recommended?.length) && '-# Get them in Prism: Mods → Download mods',
   ]
     .filter(Boolean)
     .join('\n');
@@ -114,14 +107,14 @@ export function panelMessage(server: GameServerConfig, p: PanelRecord, online: n
       break;
     default:
       state = `**Status:** Sleeping ${LAMP_OFF}`;
-      if (by) notes.push(`Last woken by ${by}`);
-      notes.push('Waking up takes up to 5 minutes');
+      notes.push(`${by ? `Last woken by ${by} · takes` : 'Takes'} up to 5 minutes to wake`);
   }
-  // Three blocks: where to connect, what to run, then the state with its
-  // note (who woke it...) last, right above the Wake up button it goes
-  // with. Discord trims trailing blank lines; an invisible last one keeps
-  // the buttons from sitting right under the text.
-  const content = [connect, game, state + notes.map((n) => `\n-# ${n}`).join(''), '\u200b'].filter(Boolean).join('\n\n');
+  // Two blocks: what a player needs to join, then the server itself (where
+  // it runs, its state and one note: who woke it...) right above the Wake up
+  // button it goes with. Discord trims trailing blank lines; an invisible
+  // last one keeps the buttons from sitting right under the text.
+  const serverBlock = [region && `**Region:** ${region}`, state, ...notes.map((n) => `-# ${n[0].toUpperCase()}${n.slice(1)}`)].filter(Boolean).join('\n');
+  const content = [join, serverBlock, '\u200b'].join('\n\n');
   // While it's up there's nothing to press; while waking, greyed out. A wake
   // that fails (or is cancelled) reports wake-failed, which brings it back,
   // and /wake-up still works.

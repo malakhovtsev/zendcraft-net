@@ -7,9 +7,10 @@ vi.mock('../src/sessions/store', () => ({ updatePanel: mocks.updatePanel, listOn
 
 const { panelMessage, updatePanel } = await import('../src/discord/panel');
 const server = { slug: 'creative', label: 'Creative', idleSeconds: 1800, host: 'creative.zendcraft.net', port: 25565 } as never;
-// Where to connect and what to run come first; the state last, then the
-// invisible spacer above the buttons
-const top = '**IP:** `creative.zendcraft.net`\n\n**Version:** 1.17.1\n\n';
+// What a player needs to join comes first, then the server's state (no
+// region here: the test server has no location), then the invisible spacer
+// above the buttons
+const top = '**IP:** `creative.zendcraft.net`\n**Version:** 1.17.1\n\n';
 const end = '\n\n\u200b';
 const woke = { wokeBy: '123', wokeAt: '2026-12-27T10:00:00Z' };
 const button = (m: { components: { components: { custom_id: string }[] }[] }) => m.components[0]?.components[0]?.custom_id;
@@ -17,13 +18,13 @@ const button = (m: { components: { components: { custom_id: string }[] }[] }) =>
 describe('status message', () => {
   it('asleep: who woke it last, and the button', () => {
     const m = panelMessage(server, { state: 'asleep', ...woke }, 0, { version: '1.17.1' });
-    expect(m.content).toBe(`${top}**Status:** Sleeping ${LAMP_OFF}\n-# Last woken by <@123> <t:1798365600:R>\n-# Waking up takes up to 5 minutes${end}`);
+    expect(m.content).toBe(`${top}**Status:** Sleeping ${LAMP_OFF}\n-# Last woken by <@123> <t:1798365600:R> · takes up to 5 minutes to wake${end}`);
     expect(button(m)).toBe('wake:creative');
     expect(m.allowed_mentions).toEqual({ parse: [] }); // never pings
   });
 
   it('asleep, never woken from Discord: just the state', () => {
-    expect(panelMessage(server, {}, 0, { version: '1.17.1' }).content).toBe(`${top}**Status:** Sleeping ${LAMP_OFF}\n-# Waking up takes up to 5 minutes${end}`);
+    expect(panelMessage(server, {}, 0, { version: '1.17.1' }).content).toBe(`${top}**Status:** Sleeping ${LAMP_OFF}\n-# Takes up to 5 minutes to wake${end}`);
   });
 
   it('waking: who woke it, button greyed out', () => {
@@ -46,14 +47,14 @@ describe('status message', () => {
   it('a custom port: in the address, with a note not to share it, and no version until known', () => {
     const classic = { slug: 'classic', label: 'Classic', host: 'java.zendcraft.net', port: 21337 } as never;
     expect(panelMessage(classic, {}, 0).content).toBe(
-      `**IP:** \`java.zendcraft.net:21337\`\n-# Custom port for security reasons on older versions, don't share\n\n**Status:** Sleeping ${LAMP_OFF}\n-# Waking up takes up to 5 minutes\n\n\u200b`,
+      `**IP:** \`java.zendcraft.net:21337\`\n-# Custom port for security reasons on older versions, don't share\n\n**Status:** Sleeping ${LAMP_OFF}\n-# Takes up to 5 minutes to wake\n\n\u200b`,
     );
   });
 
   it('the waker under the state, the port note under the IP, the state last', () => {
     const classic = { slug: 'classic', label: 'Classic', host: 'java.zendcraft.net', port: 21337 } as never;
     expect(panelMessage(classic, { state: 'asleep', ...woke }, 0).content).toBe(
-      `**IP:** \`java.zendcraft.net:21337\`\n-# Custom port for security reasons on older versions, don't share\n\n**Status:** Sleeping ${LAMP_OFF}\n-# Last woken by <@123> <t:1798365600:R>\n-# Waking up takes up to 5 minutes\n\n\u200b`,
+      `**IP:** \`java.zendcraft.net:21337\`\n-# Custom port for security reasons on older versions, don't share\n\n**Status:** Sleeping ${LAMP_OFF}\n-# Last woken by <@123> <t:1798365600:R> · takes up to 5 minutes to wake\n\n\u200b`,
     );
   });
 
@@ -63,16 +64,18 @@ describe('status message', () => {
     expect(button(m)).toBe('wake:creative');
   });
 
-  it('mods: no required line when none are needed, optional ones in a code block', () => {
-    const m = panelMessage(server, {}, 0, { version: '26.4.1', required: [], recommended: ['Distant Horizons', 'Sodium'] });
-    expect(m.content).toContain(
-      "**Version:** 26.4.1\n**Optional client mods:**\n```\nDistant Horizons\nSodium\n```\n-# Not needed to join: they make the game look or run better. Find them in Prism (Mods → Download mods)\n\n",
+  it('mods: optional ones on one line with the Prism tip; no required line when none are needed', () => {
+    const m = panelMessage(server, {}, 0, { version: '26.4.1', recommended: ['Distant Horizons', 'Sodium'] });
+    expect(m.content).toBe(
+      `**IP:** \`creative.zendcraft.net\`\n**Version:** 26.4.1\n**Optional client mods:** Distant Horizons, Sodium\n-# Get them in Prism: Mods → Download mods\n\n**Status:** Sleeping ${LAMP_OFF}\n-# Takes up to 5 minutes to wake\n\n\u200b`,
     );
   });
 
-  it('mods players need get their own code block; unknown says nothing', () => {
-    expect(panelMessage(server, {}, 0, { required: ['Create'] }).content).toContain('**Required client mods:**\n```\nCreate\n```');
-    expect(panelMessage(server, {}, 0, { version: '26.4.1' }).content).not.toContain('mods');
+  it('mods players need come first; no mods, no tip', () => {
+    expect(panelMessage(server, {}, 0, { required: ['Create'], recommended: ['Sodium'] }).content).toContain(
+      '**Required client mods:** Create\n**Optional client mods:** Sodium\n-# Get them in Prism',
+    );
+    expect(panelMessage(server, {}, 0, { version: '26.4.1' }).content).not.toMatch(/mods|Prism/);
   });
 });
 
@@ -118,17 +121,19 @@ describe('updating the status message', () => {
       await updatePanel(configured, {});
       return JSON.parse(mocks.discord.mock.lastCall![1].body).content as string;
     };
-    expect(await sent({ version: '1.5.2' })).toContain('**Version:** 1.5.2\n**Optional client mods:**\n```\nSodium\n```');
+    expect(await sent({ version: '1.5.2' })).toContain('**Version:** 1.5.2\n**Optional client mods:** Sodium\n');
     expect(await sent({ version: '26.4.1', mods: ['Lithium'], clientMods: [] })).not.toContain('Required');
-    expect(await sent({ version: '26.4.1', mods: ['Lithium', 'Create'], clientMods: ['Create'] })).toContain('**Required client mods:**\n```\nCreate\n```');
+    expect(await sent({ version: '26.4.1', mods: ['Lithium', 'Create'], clientMods: ['Create'] })).toContain('**Required client mods:** Create\n');
     expect(await sent({ version: '26.4.1', mods: ['Mystery'] })).not.toContain('Required');
-    expect(await sent({}, {})).not.toContain('mods');
-    expect(await sent({ version: '26.4.1' }, { creative: ['**bold**', 'Sodium'] })).toContain('```\nSodium\n```');
+    expect(await sent({}, {})).not.toMatch(/mods|Prism/);
+    expect(await sent({ version: '26.4.1' }, { creative: ['**bold**', 'Sodium'] })).toContain('**Optional client mods:** Sodium\n');
   });
 
-    it('shows the region with its flag: where it last ran, else servers.json', () => {
+  it('the region with its flag sits with the status: where it last ran, else servers.json', () => {
     const here = { ...server, location: 'fsn1' };
-    expect(panelMessage(here, {}, 0, { version: '26.4.1' }).content).toContain('**IP:** `creative.zendcraft.net`\n**Region:** Germany 🇩🇪\n\n**Version:** 26.4.1');
+    expect(panelMessage(here, {}, 0, { version: '26.4.1' }).content).toContain(
+      `**Version:** 26.4.1\n\n**Region:** Germany 🇩🇪\n**Status:** Sleeping ${LAMP_OFF}`,
+    );
     expect(panelMessage(here, {}, 0, { location: 'ash' }).content).toContain('**Region:** US East 🇺🇸\n');
     expect(panelMessage(here, {}, 0).content).toContain('**Region:** Germany 🇩🇪\n');
   });
