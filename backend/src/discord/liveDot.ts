@@ -1,27 +1,30 @@
 import { GameServerConfig } from '../config';
 import { botConfigured, discord } from './botApi';
 
-// A mark after a server's Discord category name while it's up
-// ("Classic - Online 🟢"), nothing otherwise. Discord allows two renames per
-// channel per 10 minutes, so it follows only up/down, never player counts.
-// Needs Manage Channels on the category (and only there).
+// A coloured dot leading a server's status channel name, in the site's
+// status colours: "🟢-status" while it's up, "🟠-status" while it's off
+// (asleep or waking; the Realm when it's expired), "🔴-status" when a wake
+// didn't start. The name keeps its shape, only the colour changes. Discord
+// allows two renames per channel per 10 minutes, so it follows only up and
+// down, never player counts (waking stays orange: a wake is one rename).
+// Needs Manage Channels on the channel.
 
-const DOT = ' - Online 🟢';
-const OLD = [DOT, ': Online 🟢', ' [Online 🟢]', ' 🟢 Online', ' 🟢 Live', ' 🟢']; // earlier marks, removed too
+export type Light = 'up' | 'off' | 'failed';
+const DOTS: Record<Light, string> = { up: '🟢', off: '🟠', failed: '🔴' };
+// A leading dot (or the 🌐 the channels started with) is replaced.
+const LEAD = /^(?:🟢|🟠|🔴|🌐)-?/u;
 
-export async function setLiveDot(server: GameServerConfig, live: boolean) {
-  if (!server.discordCategoryId) return;
-  await setCategoryDot(server.discordCategoryId, live);
+export async function setLiveDot(server: GameServerConfig, light: Light) {
+  if (!server.panelChannelId) return;
+  await setChannelDot(server.panelChannelId, light);
 }
 
-// Any category: the Bedrock Realm's follows whether it's paid up.
-export async function setCategoryDot(categoryId: string, live: boolean) {
+// Any channel: the Bedrock Realm's status channel follows whether it's paid up.
+export async function setChannelDot(channelId: string, light: Light) {
   if (!botConfigured()) return;
-  const { name } = (await discord(`/channels/${categoryId}`)) as { name: string };
-  const old = OLD.find((m) => name.endsWith(m));
-  const base = old ? name.slice(0, -old.length) : name;
-  const wanted = live ? base + DOT : base;
+  const { name } = (await discord(`/channels/${channelId}`)) as { name: string };
+  const wanted = `${DOTS[light]}-${name.replace(LEAD, '')}`;
   if (wanted !== name) {
-    await discord(`/channels/${categoryId}`, { method: 'PATCH', body: JSON.stringify({ name: wanted }) });
+    await discord(`/channels/${channelId}`, { method: 'PATCH', body: JSON.stringify({ name: wanted }) });
   }
 }

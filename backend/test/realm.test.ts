@@ -13,7 +13,7 @@ vi.mock('../src/sessions/store', () => ({
   setRealm: mocks.setRealm,
 }));
 vi.mock('../src/discord/botApi', () => ({ discord: mocks.discord }));
-vi.mock('../src/discord/liveDot', () => ({ setCategoryDot: mocks.dot }));
+vi.mock('../src/discord/liveDot', () => ({ setChannelDot: mocks.dot }));
 
 import { isAdmin, realmAction, realmDaily, realmPanel, realmStatus } from '../src/discord/realm';
 
@@ -112,12 +112,12 @@ describe('buttons', () => {
     });
   });
 
-  it('the Bedrock category shows Online while paid up', async () => {
+  it('the Bedrock status channel is green while paid up, orange once expired', async () => {
     await realmAction('paid');
-    expect(mocks.dot).toHaveBeenLastCalledWith('cat-bedrock', true);
+    expect(mocks.dot).toHaveBeenLastCalledWith('bedrock-status', 'up');
     mocks.record.until = '2027-03-01';
     await realmAction('ended');
-    expect(mocks.dot).toHaveBeenLastCalledWith('cat-bedrock', false);
+    expect(mocks.dot).toHaveBeenLastCalledWith('bedrock-status', 'off');
   });
 
   it('Realm ended expires it as of yesterday', async () => {

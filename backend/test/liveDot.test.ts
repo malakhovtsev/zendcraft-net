@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const calls: { path: string; init?: RequestInit }[] = [];
-let name = '☕ Java Classic';
+let name = '🌐-status';
 vi.mock('../src/discord/botApi', () => ({
   botConfigured: () => true,
   discord: async (path: string, init?: RequestInit) => {
@@ -12,39 +12,39 @@ vi.mock('../src/discord/botApi', () => ({
 }));
 
 const { setLiveDot } = await import('../src/discord/liveDot');
-const server = { discordCategoryId: '42' } as never;
+const server = { panelChannelId: '42' } as never;
 const renames = () => calls.filter((c) => c.init?.method === 'PATCH').length;
 
-describe('live dot', () => {
+describe('status channel dot', () => {
   beforeEach(() => {
     calls.length = 0;
-    name = '☕ Java Classic';
+    name = '🌐-status';
   });
 
-  it('adds the dot when up and removes it when stopped', async () => {
-    await setLiveDot(server, true);
-    expect(name).toBe('☕ Java Classic - Online 🟢');
-    await setLiveDot(server, false);
-    expect(name).toBe('☕ Java Classic');
+  it('leads the status channel with the state colour, keeping the rest of the name', async () => {
+    await setLiveDot(server, 'up');
+    expect(name).toBe('🟢-status');
+    await setLiveDot(server, 'off');
+    expect(name).toBe('🟠-status');
+    await setLiveDot(server, 'failed');
+    expect(name).toBe('🔴-status');
+    expect(calls.every((c) => c.path === '/channels/42')).toBe(true);
   });
 
   it("doesn't rename when the name is already right (rename limit)", async () => {
-    await setLiveDot(server, false);
-    name = '☕ Java Classic - Online 🟢';
-    await setLiveDot(server, true);
+    name = '🟠-status';
+    await setLiveDot(server, 'off');
     expect(renames()).toBe(0);
   });
 
-  it('replaces the earlier marks', async () => {
-    for (const old of ['☕ Java Classic 🟢', '☕ Java Classic 🟢 Online', '☕ Java Classic [Online 🟢]', '☕ Java Classic: Online 🟢']) {
-      name = old;
-      await setLiveDot(server, true);
-      expect(name).toBe('☕ Java Classic - Online 🟢');
-    }
+  it('adds a dot to a name without one', async () => {
+    name = 'status';
+    await setLiveDot(server, 'up');
+    expect(name).toBe('🟢-status');
   });
 
-  it('does nothing for a server without a category', async () => {
-    await setLiveDot({} as never, true);
+  it('does nothing for a server without a status channel', async () => {
+    await setLiveDot({} as never, 'up');
     expect(calls).toHaveLength(0);
   });
 });

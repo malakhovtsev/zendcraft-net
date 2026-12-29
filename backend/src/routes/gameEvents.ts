@@ -83,14 +83,14 @@ router.post('/game-events', express.json({ limit: '64kb' }), async (req, res) =>
       console.error('Leaderboard not refreshed:', (err as Error).message);
     }
   }
-  // Discord: the green dot on its category and its status message. Up (or
-  // anyone joining or leaving, in case "up" was missed) means online; stop,
-  // or the wake workflow giving up, means not.
+  // Discord: the dot leading its status channel's name and its status
+  // message. Up (or anyone joining or leaving, in case "up" was missed) means
+  // online; stop means asleep; the wake workflow giving up means it failed.
   const last = [...events].reverse().find((e: GameEvent) => ['up', 'join', 'leave', 'stop', 'wake-failed'].includes(e.type));
   if (last) {
     const live = last.type !== 'stop' && last.type !== 'wake-failed';
     try {
-      await setLiveDot(config, live);
+      await setLiveDot(config, live ? 'up' : last.type === 'stop' ? 'off' : 'failed');
     } catch (err) {
       console.error('Live dot not updated:', (err as Error).message);
     }
