@@ -253,7 +253,7 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
       {clientMods && clientMods.length > 0 && (
         <p>
           <Hint text="Install these in your game to join">
-            <span>Required mods</span>
+            <span>Required client mods</span>
           </Hint>
           :{' '}
           <Hint text={bullets(clientMods)}>
@@ -263,8 +263,8 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
       )}
       {recommended.length > 0 && (
         <p>
-          <Hint text="Not needed to join, but they make the game look or run better. Find them in Prism (Mods → Download mods)">
-            <span>Optional mods</span>
+          <Hint text="Not needed to join, but they make the game look or run better. All of them are on Modrinth">
+            <span>Optional client mods</span>
           </Hint>
           :{' '}
           <Hint text={bullets(recommended)}>
