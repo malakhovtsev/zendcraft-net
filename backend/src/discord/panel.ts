@@ -9,7 +9,7 @@ import { botConfigured, discord } from './botApi';
 //
 //   Version, required mods, optional mods (what to run)
 //
-//   (unlit lamp) **Sleeping**
+//   **Status:** Sleeping (unlit lamp), as the site words it
 //   -# Last woken by @someone 3 days ago
 //   [(bell) Wake up] [Server page]
 // The button wakes it (see wakeButton in commands.ts); game events and the
@@ -102,19 +102,19 @@ export function panelMessage(server: GameServerConfig, p: PanelRecord, online: n
   let state: string;
   switch (p.state) {
     case 'waking':
-      state = `${LAMP_OFF} **Waking up…**`;
+      state = `**Status:** Waking up… ${LAMP_OFF}`;
       notes.push(`${by ? `Woken by ${by} · ` : ''}ready in up to 5 minutes`);
       break;
     case 'up':
-      state = `${LAMP_ON} **Online** · ${online} ${online === 1 ? 'player' : 'players'}`;
+      state = `**Status:** Online ${LAMP_ON}\n**Players:** ${online}`;
       notes.push(`${by ? `Woken by ${by} · ` : ''}sleeps after ${idle(server.idleSeconds)} without players`);
       break;
     case 'failed':
-      state = `${LAMP_OFF} **Didn't start**`;
+      state = `**Status:** Didn't start ${LAMP_OFF}`;
       notes.push('Try again in a few minutes');
       break;
     default:
-      state = `${LAMP_OFF} **Sleeping**`;
+      state = `**Status:** Sleeping ${LAMP_OFF}`;
       if (by) notes.push(`Last woken by ${by}`);
       notes.push('Waking up takes up to 5 minutes');
   }

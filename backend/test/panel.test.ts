@@ -17,49 +17,49 @@ const button = (m: { components: { components: { custom_id: string }[] }[] }) =>
 describe('status message', () => {
   it('asleep: who woke it last, and the button', () => {
     const m = panelMessage(server, { state: 'asleep', ...woke }, 0, { version: '1.17.1' });
-    expect(m.content).toBe(`${top}${LAMP_OFF} **Sleeping**\n-# Last woken by <@123> <t:1798365600:R>\n-# Waking up takes up to 5 minutes${end}`);
+    expect(m.content).toBe(`${top}**Status:** Sleeping ${LAMP_OFF}\n-# Last woken by <@123> <t:1798365600:R>\n-# Waking up takes up to 5 minutes${end}`);
     expect(button(m)).toBe('wake:creative');
     expect(m.allowed_mentions).toEqual({ parse: [] }); // never pings
   });
 
   it('asleep, never woken from Discord: just the state', () => {
-    expect(panelMessage(server, {}, 0, { version: '1.17.1' }).content).toBe(`${top}${LAMP_OFF} **Sleeping**\n-# Waking up takes up to 5 minutes${end}`);
+    expect(panelMessage(server, {}, 0, { version: '1.17.1' }).content).toBe(`${top}**Status:** Sleeping ${LAMP_OFF}\n-# Waking up takes up to 5 minutes${end}`);
   });
 
   it('waking: who woke it, button greyed out', () => {
     const m = panelMessage(server, { state: 'waking', ...woke }, 0, { version: '1.17.1' });
-    expect(m.content).toBe(`${top}${LAMP_OFF} **Waking up…**\n-# Woken by <@123> <t:1798365600:R> · ready in up to 5 minutes${end}`);
+    expect(m.content).toBe(`${top}**Status:** Waking up… ${LAMP_OFF}\n-# Woken by <@123> <t:1798365600:R> · ready in up to 5 minutes${end}`);
     expect(m.components[0].components[0]).toMatchObject({ disabled: true, style: 2 });
   });
 
   it('up: players and the idle time, only the page link', () => {
     const m = panelMessage(server, { state: 'up', ...woke }, 2, { version: '1.17.1' });
     expect(m.content).toBe(
-      `${top}${LAMP_ON} **Online** · 2 players\n-# Woken by <@123> <t:1798365600:R> · sleeps after 30 min without players${end}`,
+      `${top}**Status:** Online ${LAMP_ON}\n**Players:** 2\n-# Woken by <@123> <t:1798365600:R> · sleeps after 30 min without players${end}`,
     );
     expect(m.components[0].components).toEqual([
       expect.objectContaining({ style: 5, label: 'Server page', url: expect.stringMatching(/^https:\/\/zendcraft\.net\/\w+\/$/) }),
     ]);
-    expect(panelMessage(server, { state: 'up' }, 1).content).toContain('· 1 player');
+    expect(panelMessage(server, { state: 'up' }, 1).content).toContain('**Players:** 1');
   });
 
   it('a custom port: in the address, with a note not to share it, and no version until known', () => {
     const classic = { slug: 'classic', label: 'Classic', host: 'java.zendcraft.net', port: 21337 } as never;
     expect(panelMessage(classic, {}, 0).content).toBe(
-      `**IP:** \`java.zendcraft.net:21337\`\n-# Custom port for security reasons on older versions, don't share\n\n${LAMP_OFF} **Sleeping**\n-# Waking up takes up to 5 minutes\n\n\u200b`,
+      `**IP:** \`java.zendcraft.net:21337\`\n-# Custom port for security reasons on older versions, don't share\n\n**Status:** Sleeping ${LAMP_OFF}\n-# Waking up takes up to 5 minutes\n\n\u200b`,
     );
   });
 
   it('the waker under the state, the port note under the IP, the state last', () => {
     const classic = { slug: 'classic', label: 'Classic', host: 'java.zendcraft.net', port: 21337 } as never;
     expect(panelMessage(classic, { state: 'asleep', ...woke }, 0).content).toBe(
-      `**IP:** \`java.zendcraft.net:21337\`\n-# Custom port for security reasons on older versions, don't share\n\n${LAMP_OFF} **Sleeping**\n-# Last woken by <@123> <t:1798365600:R>\n-# Waking up takes up to 5 minutes\n\n\u200b`,
+      `**IP:** \`java.zendcraft.net:21337\`\n-# Custom port for security reasons on older versions, don't share\n\n**Status:** Sleeping ${LAMP_OFF}\n-# Last woken by <@123> <t:1798365600:R>\n-# Waking up takes up to 5 minutes\n\n\u200b`,
     );
   });
 
   it("failed: says so, and the button's back", () => {
     const m = panelMessage(server, { state: 'failed', ...woke }, 0, { version: '1.17.1' });
-    expect(m.content).toBe(`${top}${LAMP_OFF} **Didn't start**\n-# Try again in a few minutes${end}`);
+    expect(m.content).toBe(`${top}**Status:** Didn't start ${LAMP_OFF}\n-# Try again in a few minutes${end}`);
     expect(button(m)).toBe('wake:creative');
   });
 
