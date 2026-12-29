@@ -193,6 +193,27 @@ export function adminCommands(servers: { slug: string; label: string; configurab
       ],
     },
     {
+      name: 'addon',
+      description: "Admins: the Bedrock Realm's add-ons, listed on its page",
+      type: 1,
+      default_member_permissions: ADMINISTRATOR,
+      options: [
+        {
+          name: 'add',
+          description: 'List an add-on on the Bedrock page',
+          type: 1,
+          options: [{ name: 'name', description: 'As in the Marketplace, e.g. Actions & Stuff', type: 3, required: true, max_length: 60 }],
+        },
+        {
+          name: 'remove',
+          description: 'Take an add-on off the page',
+          type: 1,
+          options: [{ name: 'name', description: 'As listed', type: 3, required: true, max_length: 60 }],
+        },
+        { name: 'list', description: 'The add-ons on the page', type: 1 },
+      ],
+    },
+    {
       name: 'restart',
       description: 'Admins: restart Minecraft on a server (the world stays)',
       type: 1,
@@ -202,7 +223,7 @@ export function adminCommands(servers: { slug: string; label: string; configurab
   ];
 }
 
-const ADMIN_NAMES = ['budget', 'list', 'check', 'players', 'rollback', 'whitelist', 'kick', 'ban', 'unban', 'op', 'deop', 'sleep', 'restart', 'online-mode'];
+const ADMIN_NAMES = ['addon', 'budget', 'list', 'check', 'players', 'rollback', 'whitelist', 'kick', 'ban', 'unban', 'op', 'deop', 'sleep', 'restart', 'online-mode'];
 // Commands that act on one server, so need one picked when there are several
 const ON_A_SERVER = ['players', 'rollback', 'whitelist', 'kick', 'ban', 'unban', 'op', 'deop', 'sleep', 'restart', 'online-mode'];
 export const isAdminCommand = (name?: string) =>
@@ -245,7 +266,8 @@ export function pickedServer(interaction: AdminInteraction): GameServerConfig | 
 export function adminProblem(interaction: AdminInteraction): string | null {
   const command = interaction.data?.name;
   const { sub } = optionsOf(interaction);
-  const needsName = ['check', 'kick', 'ban', 'unban', 'op', 'deop'].includes(command ?? '') || sub === 'add' || sub === 'remove';
+  const needsName =
+    ['check', 'kick', 'ban', 'unban', 'op', 'deop'].includes(command ?? '') || (command === 'whitelist' && (sub === 'add' || sub === 'remove'));
   if (needsName && !validName(option(interaction, 'nickname'))) {
     return "That isn't a Minecraft nickname: up to 16 letters, digits and underscores.";
   }

@@ -38,13 +38,14 @@ router.get('/servers/:slug', async (req, res) => {
 // Discord. Nothing about who plays.
 router.get('/realm', async (_req, res) => {
   try {
-    const { until, settings } = await getRealm();
+    const { until, settings, addons } = await getRealm();
     const active = isActive(until);
     res.json({
       active,
       until: active ? until : null,
       expiredOn: !active && until ? expiryDay(until) : null, // the day it stopped
       settings: realmSettings(settings),
+      addons: Array.isArray(addons) ? addons.filter((a) => typeof a === 'string') : [],
     });
   } catch (err) {
     console.error('Realm status failed', err);
