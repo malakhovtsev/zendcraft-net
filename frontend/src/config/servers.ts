@@ -5,6 +5,10 @@
 
 export type FlagCode = 'DE' | 'US' | 'FI' | 'EARTH'
 
+// "2026-12" → "Dec 2026", like the site's other short dates.
+export const monthYear = (month: string) =>
+  new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })
+
 // How the page learns the server's status.
 export type StatusSource =
   // A server we run: the status API, plus a browser ping to its datacenter.
@@ -112,7 +116,7 @@ export const servers: ServerConfig[] = [
       ['Version', '26.4.1'],
       ['Difficulty', 'NORMAL'],
       // Changes with each reset (a new season)
-      ['World started', 'December 2026'],
+      ['World started', monthYear('2026-12')],
     ],
     info: '/info/java-modern.json',
     regions: ['Germany', 'US East'],
