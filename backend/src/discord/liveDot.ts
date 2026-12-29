@@ -2,15 +2,15 @@ import { GameServerConfig } from '../config';
 import { botConfigured, discord } from './botApi';
 
 // A coloured dot leading a server's status channel name, in the site's
-// status colours: "🟢-status" while it's up, "🟠-status" while it's off
-// (asleep or waking; the Realm when it's expired), "🔴-status" when a wake
-// didn't start. The name keeps its shape, only the colour changes. Discord
+// status colours: "🟢-status" while it's up, "🟠-status" while it's asleep
+// or waking, "🔴-status" when a wake didn't start (and the Realm: green while
+// paid up, red once expired, as on the site). The name keeps its shape, only the colour changes. Discord
 // allows two renames per channel per 10 minutes, so it follows only up and
 // down, never player counts (waking stays orange: a wake is one rename).
 // Needs Manage Channels on the channel.
 
-export type Light = 'up' | 'off' | 'failed';
-const DOTS: Record<Light, string> = { up: '🟢', off: '🟠', failed: '🔴' };
+export type Light = 'green' | 'orange' | 'red';
+const DOTS: Record<Light, string> = { green: '🟢', orange: '🟠', red: '🔴' };
 // A leading dot (or the 🌐 the channels started with) is replaced.
 const LEAD = /^(?:🟢|🟠|🔴|🌐)-?/u;
 

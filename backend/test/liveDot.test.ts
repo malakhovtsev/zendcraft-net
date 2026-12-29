@@ -22,29 +22,29 @@ describe('status channel dot', () => {
   });
 
   it('leads the status channel with the state colour, keeping the rest of the name', async () => {
-    await setLiveDot(server, 'up');
+    await setLiveDot(server, 'green');
     expect(name).toBe('🟢-status');
-    await setLiveDot(server, 'off');
+    await setLiveDot(server, 'orange');
     expect(name).toBe('🟠-status');
-    await setLiveDot(server, 'failed');
+    await setLiveDot(server, 'red');
     expect(name).toBe('🔴-status');
     expect(calls.every((c) => c.path === '/channels/42')).toBe(true);
   });
 
   it("doesn't rename when the name is already right (rename limit)", async () => {
     name = '🟠-status';
-    await setLiveDot(server, 'off');
+    await setLiveDot(server, 'orange');
     expect(renames()).toBe(0);
   });
 
   it('adds a dot to a name without one', async () => {
     name = 'status';
-    await setLiveDot(server, 'up');
+    await setLiveDot(server, 'green');
     expect(name).toBe('🟢-status');
   });
 
   it('does nothing for a server without a status channel', async () => {
-    await setLiveDot({} as never, 'up');
+    await setLiveDot({} as never, 'green');
     expect(calls).toHaveLength(0);
   });
 });
