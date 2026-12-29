@@ -21,6 +21,7 @@ import { Death, OnlinePlayer, PlayerStats, Session } from './types';
 //   pk SERVER#java-modern  sk SPEND#2026-12                    hours and dollars that month
 //   pk CONFIG              sk BUDGET                           the monthly wake budget
 //   pk CONFIG              sk REALM                            the Bedrock Realm's paid-until date
+//   pk CONFIG              sk HEALTH                           expiry warnings already posted
 // A session's key is its start time and player, so writing it twice (a
 // replayed event, a re-run import) changes nothing.
 
@@ -297,4 +298,21 @@ export async function setRealm(changes: { [K in keyof RealmRecord]?: RealmRecord
       ...(set.length ? { ExpressionAttributeValues: values } : {}),
     }),
   );
+}
+
+// Which expiry warnings the daily health check already posted, so each goes
+// out once: check name → what was sent ("2027-03-01:7", or a problem).
+export async function getHealthSent(): Promise<Record<string, string>> {
+  const r = await db.send(
+    new QueryCommand({
+      TableName: config.table,
+      KeyConditionExpression: 'pk = :pk AND sk = :sk',
+      ExpressionAttributeValues: { ':pk': 'CONFIG', ':sk': 'HEALTH' },
+    }),
+  );
+  return ((r.Items?.[0]?.sent as Record<string, string>) ?? {});
+}
+
+export async function setHealthSent(sent: Record<string, string>) {
+  await db.send(new PutCommand({ TableName: config.table, Item: { pk: 'CONFIG', sk: 'HEALTH', sent } }));
 }
