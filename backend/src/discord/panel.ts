@@ -10,7 +10,7 @@ import { botConfigured, discord } from './botApi';
 //
 //   IP and region (where to connect)
 //
-//   Version, required mods, recommended mods (what to run)
+//   Version, required mods, optional mods (what to run)
 //   [(bell) Wake up] [Server page]
 // The button wakes it (see wakeButton in commands.ts); game events and the
 // wake workflow move it along. Names are Discord mentions that never ping,
@@ -93,7 +93,7 @@ export function panelMessage(server: GameServerConfig, p: PanelRecord, online: n
   const game = [
     version && `**Version:** ${version}`,
     required && (required.length ? `**Required mods:**\n${codeBlock(required)}` : '**Required mods:** none'),
-    recommended?.length && `**Recommended mods:**\n${codeBlock(recommended)}\n-# Optional: search for them in Prism (Mods → Download mods)`,
+    recommended?.length && `**Optional mods:**\n${codeBlock(recommended)}\n-# Not needed to join: they make the game look or run better. Find them in Prism (Mods → Download mods)`,
   ]
     .filter(Boolean)
     .join('\n');
