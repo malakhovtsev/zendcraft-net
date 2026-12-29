@@ -61,10 +61,10 @@ describe('status message', () => {
     expect(button(m)).toBe('wake:creative');
   });
 
-  it('mods: none required, recommended ones in a code block', () => {
+  it('mods: none required, optional ones in a code block', () => {
     const m = panelMessage(server, {}, 0, { version: '26.4.1', required: [], recommended: ['Distant Horizons', 'Sodium'] });
     expect(m.content).toContain(
-      "**Version:** 26.4.1\n**Required mods:** none\n**Recommended mods:**\n```\nDistant Horizons\nSodium\n```\n-# Optional: search for them in Prism (Mods → Download mods)\n\n\u200b",
+      "**Version:** 26.4.1\n**Required mods:** none\n**Optional mods:**\n```\nDistant Horizons\nSodium\n```\n-# Not needed to join: they make the game look or run better. Find them in Prism (Mods → Download mods)\n\n\u200b",
     );
   });
 
@@ -116,7 +116,7 @@ describe('updating the status message', () => {
       await updatePanel(configured, {});
       return JSON.parse(mocks.discord.mock.lastCall![1].body).content as string;
     };
-    expect(await sent({ version: '1.5.2' })).toContain('**Required mods:** none\n**Recommended mods:**\n```\nSodium\n```');
+    expect(await sent({ version: '1.5.2' })).toContain('**Required mods:** none\n**Optional mods:**\n```\nSodium\n```');
     expect(await sent({ version: '26.4.1', mods: ['Lithium', 'Create'], clientMods: ['Create'] })).toContain('**Required mods:**\n```\nCreate\n```');
     expect(await sent({ version: '26.4.1', mods: ['Mystery'] })).not.toContain('Required');
     expect(await sent({}, {})).not.toContain('mods');

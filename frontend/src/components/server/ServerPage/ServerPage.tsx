@@ -241,45 +241,33 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
       )}
       {mods.length > 0 && (
         <p>
-          Server mods:{' '}
-          <Hint
-            text={
-              <>
-                {bullets(mods)}
-                {clientMods?.length === 0 && <span className={styles.hintNote}>Already on the server: nothing to install</span>}
-              </>
-            }
-          >
+          <Hint text="They run fully on the server: players don't install them">
+            <span>Server mods</span>
+          </Hint>
+          :{' '}
+          <Hint text={bullets(mods)}>
             <b>{mods.length}</b>
           </Hint>
         </p>
       )}
       {clientMods && clientMods.length > 0 && (
         <p>
-          Required mods:{' '}
-          <Hint
-            text={
-              <>
-                {bullets(clientMods)}
-                <span className={styles.hintNote}>Install these to join</span>
-              </>
-            }
-          >
+          <Hint text="Install these in your game to join">
+            <span>Required mods</span>
+          </Hint>
+          :{' '}
+          <Hint text={bullets(clientMods)}>
             <b>{clientMods.length}</b>
           </Hint>
         </p>
       )}
       {recommended.length > 0 && (
         <p>
-          Recommended mods:{' '}
-          <Hint
-            text={
-              <>
-                {bullets(recommended)}
-                <span className={styles.hintNote}>Optional: search for them in Prism (Mods → Download mods)</span>
-              </>
-            }
-          >
+          <Hint text="Not needed to join, but they make the game look or run better. Find them in Prism (Mods → Download mods)">
+            <span>Optional mods</span>
+          </Hint>
+          :{' '}
+          <Hint text={bullets(recommended)}>
             <b>{recommended.length}</b>
           </Hint>
         </p>
