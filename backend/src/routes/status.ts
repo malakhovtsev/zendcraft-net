@@ -2,9 +2,21 @@ import { Router } from 'express';
 import { findGameServer, GameServerConfig, gameServers } from '../config';
 import { cleanMotd, getServerStatus } from '../gameServer/status';
 import { expiryDay, isActive, realmSettings } from '../realm';
-import { getRealm } from '../sessions/store';
+import { getRealm, updatePanel } from '../sessions/store';
 
 const router = Router();
+
+// Online since: when Minecraft came up (its "up" event, which the Discord
+// status message counts from too), else when the machine was created.
+async function onlineSince(server: GameServerConfig, created?: Date) {
+  try {
+    const panel = await updatePanel(server.id, {});
+    if (panel?.state === 'up' && panel.upAt) return panel.upAt;
+  } catch (err) {
+    console.warn('No status message record for the online time', err);
+  }
+  return created?.toISOString() ?? null;
+}
 
 async function statusOf(server: GameServerConfig) {
   const { state, ping, since } = await getServerStatus({ server });
@@ -17,7 +29,7 @@ async function statusOf(server: GameServerConfig) {
     playerCount: ping?.playersOnline ?? 0,
     maxPlayers: ping?.playersMax ?? null,
     motd: ping ? cleanMotd(ping.motd) : null,
-    since: since?.toISOString() ?? null, // online since it was woken
+    since: state === 'online' ? await onlineSince(server, since) : null,
   };
 }
 
