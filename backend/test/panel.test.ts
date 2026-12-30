@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({ discord: vi.fn(), updatePanel: vi.fn(), listOn
 vi.mock('../src/discord/botApi', () => ({ botConfigured: () => true, discord: mocks.discord }));
 vi.mock('../src/sessions/store', () => ({ updatePanel: mocks.updatePanel, listOnline: mocks.listOnline }));
 
-const { panelMessage, updatePanel } = await import('../src/discord/panel');
+const { panelMessage, playersDot, updatePanel } = await import('../src/discord/panel');
 const server = { slug: 'creative', label: 'Creative', idleSeconds: 1800, host: 'creative.zendcraft.net', port: 25565 } as never;
 // What a player needs to join comes first, then the server's state (no
 // region here: the test server has no location), right above the buttons
@@ -41,7 +41,7 @@ describe('status message', () => {
   it('up: how long, players and the idle time, only the page link', () => {
     const now = Date.parse('2026-12-27T11:25:00Z');
     const m = panelMessage(server, { state: 'up', ...woke, upAt: '2026-12-27T10:03:00Z' }, 2, { version: '1.17.1' }, now);
-    expect(m.content).toBe(`${top}**Status:** Online ${LAMP_ON} 1h 22m\n**Players:** 2\n-# Woken by <@123> · sleeps after 30 min without players${end}`);
+    expect(m.content).toBe(`${top}**Status:** Online ${LAMP_ON} 1h 22m\n**Players:** 2 🟢\n-# Woken by <@123> · sleeps after 30 min without players${end}`);
     expect(m.components[0].components).toEqual([
       expect.objectContaining({ style: 5, label: 'Server page', url: expect.stringMatching(/^https:\/\/zendcraft\.net\/\w+\/$/) }),
     ]);
@@ -51,7 +51,7 @@ describe('status message', () => {
   it('up and empty: when it sleeps, counting down on its own', () => {
     const now = Date.parse('2026-12-29T12:10:00Z');
     const m = panelMessage(server, { state: 'up', upAt: '2026-12-29T12:00:00Z', emptySince: '2026-12-29T12:04:00Z' }, 0, {}, now);
-    expect(m.content).toContain(`**Status:** Online ${LAMP_ON} 0h 10m\n**Players:** 0\n-# Sleeps <t:${Date.parse('2026-12-29T12:34:00Z') / 1000}:R> if nobody joins`);
+    expect(m.content).toContain(`**Status:** Online ${LAMP_ON} 0h 10m\n**Players:** 0 🟠\n-# Sleeps <t:${Date.parse('2026-12-29T12:34:00Z') / 1000}:R> if nobody joins`);
     // Someone on, or the countdown already over: the plain rule
     expect(panelMessage(server, { state: 'up', emptySince: '' }, 1, {}, now).content).toContain('Sleeps after 30 min without players');
     expect(panelMessage(server, { state: 'up', emptySince: '2026-12-29T11:00:00Z' }, 0, {}, now).content).toContain('Sleeps after 30 min');
@@ -153,6 +153,10 @@ describe('updating the status message', () => {
     expect(await sent({ version: '26.4.1', clientMods: [{ title: 'Create', slug: 'create' }] })).toContain('[1 required, 1 optional]');
     expect(await sent({}, {})).not.toContain('Mods');
     expect(await sent({ version: '26.4.1' }, { creative: [{ title: '**bold**' }, 'Sodium'] })).toContain('[1 optional]');
+  });
+
+  it('the players dot: orange when empty, green with anyone on, fire past half full', () => {
+    expect([playersDot(0, 10), playersDot(1, 10), playersDot(5, 10), playersDot(6, 10), playersDot(3)]).toEqual(['🟠', '🟢', '🟢', '🔥', '🟢']);
   });
 
   it('up: players out of the limit the server published, when it did', async () => {
