@@ -940,6 +940,9 @@ def now_iso():
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
+ALIVE_EVERY = 60  # seconds between "alive" events (the Discord timer's minutes)
+
+
 def send_events(events):
     """POSTs events to the site. CloudFront signs the request on to Lambda,
     which needs the body's SHA-256 from us. Raises if it isn't accepted."""
@@ -1400,6 +1403,10 @@ def agent():
     travel = Travel()
     next_travel = 0.0
     sent_stats = None
+    # Once Minecraft answers: a small event a minute, so the Discord status
+    # message's timer ("Online 1h 20m") moves.
+    alive_from = None
+    next_alive = 0.0
     next_stats = time.time() + 60  # once Minecraft is up
     live = bool(os.environ.get("SITE_BUCKET"))
     published = None
@@ -1457,6 +1464,7 @@ def agent():
             try:
                 publish_info(server_info(int(os.environ.get("GAME_PORT", "21337"))))
                 info_done = True
+                alive_from = time.time()
                 log("Published server info")
                 # Minecraft's "Done" line (reported as up) usually comes first;
                 # say it again so the Discord status message shows the version.
@@ -1472,6 +1480,12 @@ def agent():
                 travel.sample(online)
             except Exception as e:  # noqa: BLE001 - next round
                 log(f"Sampling positions failed: {e}")
+        if alive_from and time.time() >= next_alive and time.time() - alive_from >= ALIVE_EVERY:
+            next_alive = time.time() + ALIVE_EVERY
+            try:
+                send_events([{"type": "alive", "at": now_iso()}])
+            except Exception as e:  # noqa: BLE001 - the next minute tries again
+                log(f"Reporting alive failed: {e}")
         if time.time() >= next_stats:
             next_stats = time.time() + 600
             try:
