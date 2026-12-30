@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Flag from '@/components/server/Flag/Flag';
+import Platforms from '@/components/server/Platforms/Platforms';
 import Hint from '@/components/ui/Hint/Hint';
 import WorldMap from '@/components/map/WorldMap/WorldMap';
 import YouTubeShorts from '@/components/media/YouTubeShorts/YouTubeShorts';
@@ -194,7 +195,10 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
 
   return (
     <main className={styles.main}>
-      <h2>{server.title}</h2>
+      <h2>
+        {server.title}
+        <Platforms on={server.title.startsWith('Java') ? ['windows', 'mac', 'linux'] : ['windows', 'android', 'ios', 'xbox', 'playstation', 'switch']} />
+      </h2>
       <br />
 
       {server.tagline && (
