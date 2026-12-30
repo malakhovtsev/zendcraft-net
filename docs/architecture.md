@@ -12,11 +12,11 @@ Game servers run on Hetzner only while someone plays; see [Game servers](game-se
 
 ## Frontend
 
-A Next.js (TypeScript) site exported as static files to S3. `www.zendcraft.net` permanently redirects to `zendcraft.net` through a CloudFront Function. Every server page is built from [one config](../frontend/src/config/servers.ts) by a shared component, so a new server starts as an entry there. Version, difficulty and game mode come from the server itself: on each wake its agent reads them from the server list ping and `server.properties` (and lists any mods) and publishes them for the page, which falls back to the config before a server's first wake. Server pages show signal bars from the visitor's real round trip to the game server's datacenter, timed in the browser against Hetzner's test server there.
+A Next.js (TypeScript) site exported as static files to S3. `www.zendcraft.net` permanently redirects to `zendcraft.net` through a CloudFront Function. Every server page is built from [one config](../frontend/src/config/servers.ts) by a shared component, so a new server starts as an entry there. Version, difficulty and game mode come from the server itself: on each wake its agent reads them from the server list ping and `server.properties` (and lists any mods) and publishes them for the page, which falls back to the config before a server's first wake. Server pages show signal bars from the visitor's real round trip to the game server's datacenter, timed in the browser against Hetzner's test server there, and, while a server is online, how long it's been up (`Online 🟨 (1:20:05)`), ticking each second in the browser from the time the API gives (no requests for the ticking).
 
 ## API
 
-A Node.js/Express service that reports every game server's status (`GET /api/servers`, or one with `/api/servers/:slug`), from the server list Terraform builds out of `servers.json`: asleep if Hetzner has no machine for it, otherwise from the pre-1.7 [server list ping](../backend/src/minecraft/legacyPing.ts), implemented directly over TCP.
+A Node.js/Express service that reports every game server's status (`GET /api/servers`, or one with `/api/servers/:slug`), from the server list Terraform builds out of `servers.json`: asleep if Hetzner has no machine for it, otherwise from the pre-1.7 [server list ping](../backend/src/minecraft/legacyPing.ts), implemented directly over TCP. While it's online the answer includes `since`: when Hetzner created the machine, i.e. when it was woken, for the page's timer.
 
 ## Edge
 
