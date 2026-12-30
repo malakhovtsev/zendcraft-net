@@ -51,6 +51,14 @@ describe('status message', () => {
     expect(panelMessage(server, { state: 'up', emptySince: '2026-12-29T11:00:00Z' }, 0, {}, now).content).toContain('Sleeps after 30 min');
   });
 
+  it("up and empty: the agent's own sleep time wins, then going to sleep once it's passed", () => {
+    const now = Date.parse('2026-12-29T12:10:00Z');
+    const p = { state: 'up' as const, upAt: '2026-12-29T12:00:00Z', emptySince: '2026-12-29T12:00:00Z', sleepsAt: '2026-12-29T12:35:00Z' };
+    expect(panelMessage(server, p, 0, {}, now).content).toContain(`-# Sleeps <t:${Date.parse(p.sleepsAt) / 1000}:R> if nobody joins`);
+    expect(panelMessage(server, p, 0, {}, Date.parse('2026-12-29T12:36:00Z')).content).toContain('-# Going to sleep…');
+    expect(panelMessage(server, p, 1, {}, now).content).toContain('Sleeps after 30 min without players');
+  });
+
   it('a custom port: in the address, with a note not to share it, and no version until known', () => {
     const classic = { slug: 'classic', label: 'Classic', host: 'java.zendcraft.net', port: 21337 } as never;
     expect(panelMessage(classic, {}, 0).content).toBe(

@@ -39,7 +39,11 @@ function validEvent(e: unknown): e is GameEvent {
   if (typeof e !== 'object' || e === null) return false;
   const { type, player, at, reason, blocks, cause, stats } = e as Record<string, unknown>;
   if (typeof at !== 'string' || Number.isNaN(Date.parse(at))) return false;
-  if (type === 'up' || type === 'alive' || type === 'wake-failed') return true;
+  if (type === 'alive') {
+    const { sleepsAt } = e as Record<string, unknown>;
+    return sleepsAt === undefined || (typeof sleepsAt === 'string' && sleepsAt.length <= 40 && !Number.isNaN(Date.parse(sleepsAt)));
+  }
+  if (type === 'up' || type === 'wake-failed') return true;
   if (type === 'billed') {
     const { machine, serverType, hours } = e as Record<string, unknown>;
     return (
@@ -62,18 +66,23 @@ function validEvent(e: unknown): e is GameEvent {
   return (reason === undefined || shortText(reason)) && (blocks === undefined || validBlocks(blocks));
 }
 
-// For the status message: when it came up (its timer) and since when nobody's
-// been on (its "sleeps in 16 minutes"). The agent says "up" twice a wake, so
-// only the first counts; joins and leaves move "empty since".
+// For the status message: when it came up (its timer), since when nobody's
+// been on, and when the agent says it'll sleep (its "sleeps in 16 minutes").
+// The agent says "up" twice a wake, so only the first counts; joins and
+// leaves move "empty since"; each alive brings the agent's own sleep time.
 async function upTimes(server: string, events: GameEvent[]): Promise<store.PanelRecord> {
   const times: store.PanelRecord = {};
   const up = events.find((e) => e.type === 'up');
   if (up && (await store.updatePanel(server, {}))?.state !== 'up') {
     times.upAt = up.at;
     times.emptySince = up.at;
+    times.sleepsAt = '';
   }
   const moved = [...events].reverse().find((e) => e.type === 'join' || e.type === 'leave');
   if (moved) times.emptySince = (await store.listOnline(server)).length ? '' : moved.at;
+  const latest = [...events].reverse().find((e) => ['alive', 'join', 'leave', 'up'].includes(e.type));
+  if (latest?.type === 'alive') times.sleepsAt = latest.sleepsAt ?? '';
+  else if (latest?.type === 'join') times.sleepsAt = '';
   return times;
 }
 

@@ -135,9 +135,17 @@ export function panelMessage(server: GameServerConfig, p: PanelRecord, online: n
       // Who, without "x minutes ago": the timer above already says how long.
       {
         // Empty: when it'll sleep, counting down on its own ("in 16 minutes").
+        // The agent says when (its idle check runs every 5 minutes); before
+        // its first word, an estimate from when it emptied.
+        const agent = online === 0 && p.sleepsAt ? Date.parse(p.sleepsAt) : 0;
         const empty = online === 0 ? p.emptySince || p.upAt || p.wokeAt : undefined;
-        const sleeps = empty && server.idleSeconds ? Date.parse(empty) + server.idleSeconds * 1000 : 0;
-        const when = sleeps > now ? `sleeps <t:${Math.floor(sleeps / 1000)}:R> if nobody joins` : `sleeps after ${idle(server.idleSeconds)} without players`;
+        const sleeps = agent || (empty && server.idleSeconds ? Date.parse(empty) + server.idleSeconds * 1000 : 0);
+        const when =
+          sleeps > now
+            ? `sleeps <t:${Math.floor(sleeps / 1000)}:R> if nobody joins`
+            : agent
+              ? 'going to sleep…'
+              : `sleeps after ${idle(server.idleSeconds)} without players`;
         notes.push(`${p.wokeBy ? `Woken by <@${p.wokeBy}> · ` : ''}${when}`);
       }
       break;
