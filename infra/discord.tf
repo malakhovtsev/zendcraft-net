@@ -143,6 +143,12 @@ data "aws_iam_policy_document" "discord_table" {
     actions   = ["s3:GetObject", "s3:PutObject"]
     resources = ["${aws_s3_bucket.world_backups.arn}/*/setup.json"]
   }
+
+  # /recommend: the optional client mods, one file the site and bot read.
+  statement {
+    actions   = ["s3:GetObject", "s3:PutObject"]
+    resources = ["${aws_s3_bucket.frontend.arn}/info/recommended-mods.json"]
+  }
 }
 
 resource "aws_iam_role_policy" "discord_table" {
@@ -182,6 +188,7 @@ resource "aws_lambda_function" "discord" {
       WAKE_REPLY_PARAMETER     = aws_ssm_parameter.discord_wake_reply.name
       TABLE_NAME               = aws_dynamodb_table.main.name
       BACKUP_BUCKET            = aws_s3_bucket.world_backups.bucket
+      SITE_BUCKET              = aws_s3_bucket.frontend.bucket # /recommend
       DISCORD_ADMIN_CHANNEL_ID = var.discord_admin_channel_id
       # The Bedrock Realm's panel and status message
       DISCORD_REALM_CHANNEL_ID        = var.discord_realm_channel_id
