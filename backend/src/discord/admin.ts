@@ -214,6 +214,30 @@ export function adminCommands(servers: { slug: string; label: string; configurab
       ],
     },
     {
+      name: 'recommend',
+      description: 'Admins: optional client mods for a server, listed on its pages and status message',
+      type: 1,
+      default_member_permissions: ADMINISTRATOR,
+      options: (() => {
+        const modded = { ...serverOption(servers.filter((s) => s.configurable)), required: true };
+        return [
+          {
+            name: 'add',
+            description: 'Recommend a mod from Modrinth',
+            type: 1,
+            options: [modded, { name: 'mod', description: "Its Modrinth slug: the end of its link, e.g. sodium", type: 3, required: true, max_length: 64 }],
+          },
+          {
+            name: 'remove',
+            description: 'Stop recommending a mod',
+            type: 1,
+            options: [modded, { name: 'mod', description: 'Its slug or name, as listed', type: 3, required: true, max_length: 64 }],
+          },
+          { name: 'list', description: 'The mods recommended for a server', type: 1, options: [modded] },
+        ];
+      })(),
+    },
+    {
       name: 'restart',
       description: 'Admins: restart Minecraft on a server (the world stays)',
       type: 1,
@@ -223,9 +247,9 @@ export function adminCommands(servers: { slug: string; label: string; configurab
   ];
 }
 
-const ADMIN_NAMES = ['addon', 'budget', 'list', 'check', 'players', 'rollback', 'whitelist', 'kick', 'ban', 'unban', 'op', 'deop', 'sleep', 'restart', 'online-mode'];
+const ADMIN_NAMES = ['addon', 'recommend', 'budget', 'list', 'check', 'players', 'rollback', 'whitelist', 'kick', 'ban', 'unban', 'op', 'deop', 'sleep', 'restart', 'online-mode'];
 // Commands that act on one server, so need one picked when there are several
-const ON_A_SERVER = ['players', 'rollback', 'whitelist', 'kick', 'ban', 'unban', 'op', 'deop', 'sleep', 'restart', 'online-mode'];
+const ON_A_SERVER = ['recommend', 'players', 'rollback', 'whitelist', 'kick', 'ban', 'unban', 'op', 'deop', 'sleep', 'restart', 'online-mode'];
 export const isAdminCommand = (name?: string) =>
   ADMIN_NAMES.includes(name ?? '') || gameServers.some((s) => s.configurable && s.slug === name);
 

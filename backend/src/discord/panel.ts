@@ -36,6 +36,7 @@ const REGIONS: Record<string, string> = {
 // for 30 days).
 export interface ModEntry {
   title: string;
+  slug?: string; // its Modrinth project
   added?: string;
 }
 
@@ -43,10 +44,10 @@ export interface PanelInfo {
   version?: string;
   location?: string;
   required?: ModEntry[]; // the mods players must install (the server's clientMods)
-  recommended?: ModEntry[]; // optional ones worth adding, from the site's list
+  recommended?: ModEntry[]; // optional ones worth adding (/recommend)
 }
 
-const TITLE = /^[\p{L}\p{N} '&:!.+,()-]{1,60}$/u;
+export const TITLE = /^[\p{L}\p{N} '&:!.+,()-]{1,60}$/u;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const NEW_DAYS = 30;
 
@@ -73,11 +74,11 @@ const getJson = async (url: string): Promise<Record<string, unknown>> => {
 };
 
 // What the server last published about itself (its version, where it ran,
-// which mods players need) and the site's recommended mods for it.
+// which mods players need) and the optional mods recommended for it.
 async function publishedInfo(server: GameServerConfig): Promise<PanelInfo> {
   const [info, recommended] = await Promise.all([
     getJson(`https://zendcraft.net/info/${server.id}.json`),
-    getJson('https://zendcraft.net/recommended-mods.json'),
+    getJson('https://zendcraft.net/info/recommended-mods.json'),
   ]);
   const ok = (v: unknown) => (typeof v === 'string' && /^[\w.+ -]{1,40}$/.test(v) ? v : undefined);
   return {
@@ -153,8 +154,9 @@ export function panelMessage(server: GameServerConfig, p: PanelRecord, online: n
 }
 
 // Saves the change and redraws the message (posting it the first time, or
-// again if someone deleted it).
-export async function updatePanel(server: GameServerConfig, change: PanelRecord = {}) {
+// again if someone deleted it). `recommended`: the list /recommend just saved,
+// which the site's cache may not show for another minute.
+export async function updatePanel(server: GameServerConfig, change: PanelRecord = {}, recommended?: ModEntry[]) {
   if (!server.panelChannelId || !botConfigured()) return;
   // A stop while waking is the old machine finishing its sleep (someone
   // pressed Wake up during it); the new one is on its way.
@@ -164,6 +166,7 @@ export async function updatePanel(server: GameServerConfig, change: PanelRecord 
     p.state === 'up' ? store.listOnline(server.id).then((l) => l.length) : 0,
     publishedInfo(server),
   ]);
+  if (recommended) info.recommended = recommended;
   const body = JSON.stringify(panelMessage(server, p, online, info));
   const channel = server.panelChannelId;
   if (p.messageId) {
@@ -179,8 +182,7 @@ export async function updatePanel(server: GameServerConfig, change: PanelRecord 
 }
 
 // Once a day (with the Realm's check): every status message drawn again, so
-// a mod stops being new after 30 days and a change to the site's list shows
-// without waiting for a wake. One failing doesn't stop the others.
+// a mod stops being new after 30 days. One failing doesn't stop the others.
 export async function redrawPanels() {
   for (const server of gameServers) {
     try {

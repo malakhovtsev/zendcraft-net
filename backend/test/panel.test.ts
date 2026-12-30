@@ -119,7 +119,7 @@ describe('updating the status message', () => {
     mocks.discord.mockReset().mockResolvedValue(null);
     const sent = async (info: object, recommended: object = { creative: [{ title: 'Sodium', slug: 'sodium' }] }) => {
       vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) =>
-        Response.json(String(url).endsWith('recommended-mods.json') ? recommended : info),
+        Response.json(String(url).endsWith('info/recommended-mods.json') ? recommended : info),
       );
       await updatePanel(configured, {});
       return JSON.parse(mocks.discord.mock.lastCall![1].body).content as string;
