@@ -1,8 +1,9 @@
 // Mods as the site and the Discord status message list them. The optional
-// (recommended) ones live in public/recommended-mods.json, which the bot reads
-// from the site too; add "added": "yyyy-mm-dd" to a new one so both mark it
-// new for 30 days. Required ones come from what the server publishes.
-import RECOMMENDED from '../../public/recommended-mods.json';
+// (recommended) ones are kept with the bot's /recommend in
+// /info/recommended-mods.json, read live here and by the status messages;
+// each has its Modrinth slug and the day it was added (new for 30 days).
+// Required ones come from what the server publishes.
+import { useEffect, useState } from 'react';
 
 export interface ModEntry {
   title: string;
@@ -23,7 +24,29 @@ export function modEntries(value: unknown): ModEntry[] {
   });
 }
 
-export const recommendedFor = (serverSlug: string) => modEntries((RECOMMENDED as Record<string, unknown>)[serverSlug]);
+const RECOMMENDED = '/info/recommended-mods.json';
+// One request per visit, shared by the components that show them.
+let recommended: Promise<Record<string, unknown>> | null = null;
+const loadRecommended = () =>
+  (recommended ??= fetch(RECOMMENDED)
+    .then((r) => (r.ok ? r.json() : {}))
+    .catch(() => {
+      recommended = null; // try again next time
+      return {};
+    }));
+
+// The server's optional mods; null until loaded.
+export function useRecommended(serverSlug: string): ModEntry[] | null {
+  const [mods, setMods] = useState<ModEntry[] | null>(null);
+  useEffect(() => {
+    let current = true;
+    loadRecommended().then((all) => current && setMods(modEntries(all[serverSlug])));
+    return () => {
+      current = false;
+    };
+  }, [serverSlug]);
+  return mods;
+}
 
 export const isNew = (m: ModEntry, now = Date.now()) => !!m.added && now - Date.parse(`${m.added}T00:00:00Z`) < NEW_DAYS * 86_400_000;
 

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { isNew, ModEntry, modEntries, modrinthUrl, recommendedFor } from '@/config/mods';
+import { isNew, ModEntry, modEntries, modrinthUrl, useRecommended } from '@/config/mods';
 import { ServerConfig } from '@/config/servers';
 import styles from './ModsPage.module.css';
 
@@ -62,7 +62,8 @@ function Group({ title, note, mods, links }: { title: string; note: string; mods
 
 export default function ModsPage({ server }: { server: ServerConfig }) {
   const published = usePublished(server.info);
-  const optional = recommendedFor(server.slug);
+  const recommended = useRecommended(server.slug);
+  const optional = recommended ?? [];
   const required = published?.required ?? [];
   const onServer = published?.mods ?? [];
 
@@ -88,7 +89,7 @@ export default function ModsPage({ server }: { server: ServerConfig }) {
         <Group title="On the server" note="They run fully on the server: nothing to install" mods={onServer} links={false} />
       )}
 
-      {published && !required.length && !optional.length && !onServer.length && (
+      {published && recommended && !required.length && !optional.length && !onServer.length && (
         <p>
           <b>Vanilla</b>
         </p>
