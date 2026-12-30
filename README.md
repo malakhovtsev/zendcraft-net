@@ -17,7 +17,7 @@ The Classic page while the server is online: live status, player count, signal b
 
 <img src="docs/screenshots/classic.png" width="700" alt="Classic server page: status online with 3 players, and the world map" />
 
-Zoomed in near spawn: generic heads show where online players are (no names), refreshed about every 45 seconds. The scale bar is in blocks.
+Zoomed in near spawn: generic heads show where online players are (no names), moving at each autosave. The scale bar is in blocks.
 
 <img src="docs/screenshots/map.png" width="700" alt="World map zoomed in near spawn with three anonymous player heads" />
 
