@@ -5,7 +5,8 @@ export type GameEvent =
   // Minecraft is up and answering (once per start)
   | { type: 'up'; at: string }
   // Once a minute while it's up: redraws the status message's timer
-  | { type: 'alive'; at: string }
+  // sleepsAt: while nobody's on, when its idle check will put it to sleep
+  | { type: 'alive'; at: string; sleepsAt?: string }
   // The wake workflow gave up (the machine cleans itself up)
   | { type: 'wake-failed'; at: string }
   // Minecraft stopped (sleep, restart, crash noticed): everyone is gone.

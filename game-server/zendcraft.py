@@ -941,6 +941,27 @@ def now_iso():
 
 
 ALIVE_EVERY = 60  # seconds between "alive" events (the Discord timer's minutes)
+IDLE_CHECK_EVERY = 300  # zendcraft-idle.timer's OnUnitActiveSec
+
+
+def sleeps_at():
+    """When the idle check will put an empty server to sleep, as the status
+    message's countdown: the first check at or after the last time it saw a
+    player plus the idle limit (checks run every 5 minutes, so not exactly
+    then). Now if it's already going to sleep (sleep() stops the timer, so it
+    has no next run); None if it can't tell."""
+    try:
+        due = LAST_ACTIVE.stat().st_mtime + int(env("IDLE_SECONDS"))
+        shown = subprocess.run(
+            ["systemctl", "show", "zendcraft-idle.timer", "--timestamp=unix", "-p", "NextElapseUSecRealtime", "--value"],
+            capture_output=True, text=True, timeout=5,
+        ).stdout.strip()
+        if not shown or shown in ("0", "@0", "n/a"):
+            return time.time()
+        next_check = float(shown.lstrip("@"))
+    except Exception:  # noqa: BLE001 - no countdown then
+        return None
+    return next_check + max(0, math.ceil((due - next_check) / IDLE_CHECK_EVERY)) * IDLE_CHECK_EVERY
 
 
 def send_events(events):
@@ -1483,7 +1504,11 @@ def agent():
         if alive_from and time.time() >= next_alive and time.time() - alive_from >= ALIVE_EVERY:
             next_alive = time.time() + ALIVE_EVERY
             try:
-                send_events([{"type": "alive", "at": now_iso()}])
+                alive = {"type": "alive", "at": now_iso()}
+                when = None if online else sleeps_at()
+                if when:
+                    alive["sleepsAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(when))
+                send_events([alive])
             except Exception as e:  # noqa: BLE001 - the next minute tries again
                 log(f"Reporting alive failed: {e}")
         if time.time() >= next_stats:

@@ -188,7 +188,7 @@ describe('POST /api/game-events', () => {
   it('the first up starts the timer and the empty countdown; the second up keeps them', async () => {
     const at = '2026-12-30T10:00:00Z';
     await post({ server: 'java-creative', events: [{ type: 'up', at }] });
-    expect(mocks.updatePanel).toHaveBeenLastCalledWith({ id: 'java-creative' }, { state: 'up', upAt: at, emptySince: at });
+    expect(mocks.updatePanel).toHaveBeenLastCalledWith({ id: 'java-creative' }, { state: 'up', upAt: at, emptySince: at, sleepsAt: '' });
     mocks.panel = { state: 'up' };
     await post({ server: 'java-creative', events: [{ type: 'up', at: '2026-12-30T10:00:30Z' }] });
     expect(mocks.updatePanel).toHaveBeenLastCalledWith({ id: 'java-creative' }, { state: 'up' });
@@ -198,7 +198,7 @@ describe('POST /api/game-events', () => {
     mocks.panel = { state: 'up' };
     mocks.online = [{ player: 'Steve', since: '2026-12-30T10:00:00Z' }];
     await post({ server: 'java-creative', events: [{ type: 'join', player: 'Alex', at: '2026-12-30T10:05:00Z' }] });
-    expect(mocks.updatePanel).toHaveBeenLastCalledWith({ id: 'java-creative' }, { state: 'up', emptySince: '' });
+    expect(mocks.updatePanel).toHaveBeenLastCalledWith({ id: 'java-creative' }, { state: 'up', emptySince: '', sleepsAt: '' });
     mocks.online = [];
     await post({ server: 'java-creative', events: [{ type: 'leave', player: 'Steve', at: '2026-12-30T10:09:00Z' }] });
     expect(mocks.updatePanel).toHaveBeenLastCalledWith({ id: 'java-creative' }, { state: 'up', emptySince: '2026-12-30T10:09:00Z' });
@@ -208,7 +208,12 @@ describe('POST /api/game-events', () => {
     mocks.panel = { state: 'up' };
     mocks.refreshLeaderboard.mockReset();
     expect((await post({ server: 'java-creative', events: [{ type: 'alive', at: '2026-12-30T10:01:00Z' }] })).status).toBe(200);
-    expect(mocks.updatePanel).toHaveBeenLastCalledWith({ id: 'java-creative' }, { state: 'up' });
+    expect(mocks.updatePanel).toHaveBeenLastCalledWith({ id: 'java-creative' }, { state: 'up', sleepsAt: '' });
+    // With nobody on, the agent says when it'll sleep
+    const sleepsAt = '2026-12-30T10:35:00Z';
+    expect((await post({ server: 'java-creative', events: [{ type: 'alive', at: '2026-12-30T10:02:00Z', sleepsAt }] })).status).toBe(200);
+    expect(mocks.updatePanel).toHaveBeenLastCalledWith({ id: 'java-creative' }, { state: 'up', sleepsAt });
+    expect((await post({ server: 'java-creative', events: [{ type: 'alive', at: '2026-12-30T10:03:00Z', sleepsAt: 'soon' }] })).status).toBe(400);
     expect(mocks.setLiveDot).not.toHaveBeenCalled();
     expect(mocks.refreshLeaderboard).not.toHaveBeenCalled();
   });
