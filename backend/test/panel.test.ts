@@ -22,6 +22,12 @@ describe('status message', () => {
     expect(m.allowed_mentions).toEqual({ parse: [] }); // never pings
   });
 
+  it('asleep after a recorded sleep: when it was last online, then who last woke it', () => {
+    const m = panelMessage(server, { state: 'asleep', ...woke, sleptAt: '2026-12-30T10:00:00Z' }, 0, { version: '1.17.1' });
+    expect(m.content).toContain(`**Status:** Sleeping ${LAMP_OFF}\n-# Last online <t:1798624800:R> · last woken by <@123>`);
+    expect(m.content).not.toContain('up to 5 minutes');
+  });
+
   it('asleep, never woken from Discord: just the state', () => {
     expect(panelMessage(server, {}, 0, { version: '1.17.1' }).content).toBe(`${top}**Status:** Sleeping ${LAMP_OFF}\n-# Takes up to 5 minutes to wake${end}`);
   });

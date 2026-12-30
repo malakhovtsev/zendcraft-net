@@ -137,6 +137,7 @@ export interface PanelRecord {
   state?: 'asleep' | 'waking' | 'up' | 'failed';
   wokeBy?: string;
   wokeAt?: string;
+  sleptAt?: string; // when it last went to sleep (its "stop" event): "last online"
   upAt?: string; // when Minecraft last came up (its "up" event)
   sleepsAt?: string; // the agent's own "sleeps at" while empty; '' when it gave none
   emptySince?: string; // up with nobody on since then ("sleeps in 16 minutes"); '' while someone is
