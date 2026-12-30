@@ -62,7 +62,12 @@ SERVER_ID = "java-1.5.2"
 LABEL = "Classic"
 LIVE_KEY = "live/java-1.5.2.json"  # in SITE_BUCKET, read by the site's map
 INFO_KEY = "info/java-1.5.2.json"  # in SITE_BUCKET: version, difficulty... for the site
-LIVE_EVERY = 15  # seconds between looks at the player files (they change at autosave, ~45 s)
+LIVE_EVERY = 15  # seconds between looks at the player files (they change at autosave:
+#   ~45 s on 1.5.2, every 5 minutes on modern versions)
+# The live file is published again at least this often even when nothing moved,
+# a heartbeat: the map hides heads from a file older than 2 minutes, taking it
+# for a server that stopped updating it.
+LIVE_HEARTBEAT = 60
 NICKNAME = re.compile(r"[A-Za-z0-9_]{1,16}")  # all a console command ever gets from Discord
 # Who's on, from server.log as the agent reads it; shared with the command
 # listener, which needs it for /kick.
@@ -1398,6 +1403,7 @@ def agent():
     next_stats = time.time() + 60  # once Minecraft is up
     live = bool(os.environ.get("SITE_BUCKET"))
     published = None
+    published_at = 0.0
     next_live = 0.0
     # Published once per wake, when Minecraft first answers; stays while
     # it sleeps, so the site always has the last real values.
@@ -1479,10 +1485,11 @@ def agent():
         if live and time.time() >= next_live and (online or published):
             next_live = time.time() + LIVE_EVERY
             spots = live_positions(online) if online else []
-            if spots != published:
+            if spots != published or (spots and time.time() - published_at >= LIVE_HEARTBEAT):
                 try:
                     publish_live(spots)
                     published = spots
+                    published_at = time.time()
                 except Exception as e:  # noqa: BLE001 - tried again next round
                     log(f"Publishing live positions failed: {e}")
         time.sleep(2)
