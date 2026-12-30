@@ -77,3 +77,8 @@
 .bar:nth-child(3) { height: 10px; }
 .bar:nth-child(4) { height: 13px; }
 .bar:nth-child(5) { height: 16px; }
+
+/* Online for: digits that don't shift the line as they tick */
+.timer {
+  font-variant-numeric: tabular-nums;
+}
