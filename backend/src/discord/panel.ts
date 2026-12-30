@@ -19,6 +19,9 @@ export const WAKE_BUTTON = 'wake:'; // + slug
 const when = (iso: string) => `<t:${Math.floor(Date.parse(iso) / 1000)}:R>`;
 // "0h 6m", "1h 20m": how long it's been up, like the site's timer but
 // without seconds (the message is redrawn once a minute, not every second).
+// 🟠 nobody on, 🟢 someone on, 🔥 more than half full.
+export const playersDot = (online: number, max?: number) => (max && online > max / 2 ? '🔥' : online ? '🟢' : '🟠');
+
 export const upFor = (ms: number) => {
   const minutes = Math.max(0, Math.floor(ms / 60_000));
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
@@ -131,7 +134,7 @@ export function panelMessage(server: GameServerConfig, p: PanelRecord, online: n
     case 'up':
       {
         const since = p.upAt || p.wokeAt;
-        state = `**Status:** Online ${LAMP_ON}${since ? ` ${upFor(now - Date.parse(since))}` : ''}\n**Players:** ${online}${info.maxPlayers ? `/${info.maxPlayers}` : ''}`;
+        state = `**Status:** Online ${LAMP_ON}${since ? ` ${upFor(now - Date.parse(since))}` : ''}\n**Players:** ${online}${info.maxPlayers ? `/${info.maxPlayers}` : ''} ${playersDot(online, info.maxPlayers)}`;
       }
       // Who, without "x minutes ago": the timer above already says how long.
       {
