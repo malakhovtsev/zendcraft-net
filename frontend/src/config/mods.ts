@@ -9,18 +9,26 @@ export interface ModEntry {
   title: string;
   slug?: string; // its Modrinth project
   added?: string; // yyyy-mm-dd, when it was added here
+  type?: 'resourcepack'; // not a mod
 }
 
 const NEW_DAYS = 30;
 
-// Accepts plain titles (older servers publish those) or { title, slug, added }.
+// Accepts plain titles (older servers publish those) or { title, slug, added, type }.
 export function modEntries(value: unknown): ModEntry[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((m): ModEntry[] => {
     if (typeof m === 'string') return [{ title: m }];
     if (!m || typeof m !== 'object' || typeof (m as ModEntry).title !== 'string') return [];
-    const { title, slug, added } = m as ModEntry;
-    return [{ title, slug: typeof slug === 'string' ? slug : undefined, added: typeof added === 'string' ? added : undefined }];
+    const { title, slug, added, type } = m as ModEntry;
+    return [
+      {
+        title,
+        slug: typeof slug === 'string' ? slug : undefined,
+        added: typeof added === 'string' ? added : undefined,
+        type: type === 'resourcepack' ? type : undefined,
+      },
+    ];
   });
 }
 
@@ -52,4 +60,9 @@ export const isNew = (m: ModEntry, now = Date.now()) => !!m.added && now - Date.
 
 // Its Modrinth page, or a search for its name when the server didn't say.
 export const modrinthUrl = (m: ModEntry) =>
-  m.slug ? `https://modrinth.com/mod/${encodeURIComponent(m.slug)}` : `https://modrinth.com/mods?q=${encodeURIComponent(m.title)}`;
+  m.slug
+    ? `https://modrinth.com/${m.type ?? 'mod'}/${encodeURIComponent(m.slug)}`
+    : `https://modrinth.com/mods?q=${encodeURIComponent(m.title)}`;
+
+// Its name, saying when it's a resource pack rather than a mod.
+export const modLabel = (m: ModEntry) => (m.type === 'resourcepack' ? `${m.title} (resource pack)` : m.title);

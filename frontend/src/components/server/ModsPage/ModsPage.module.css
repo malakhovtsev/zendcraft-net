@@ -56,6 +56,14 @@
   color: #000;
   background: var(--status-good);
   vertical-align: middle;
+  text-shadow: none; /* the site's shadow smears dark text on a light tag */
+}
+
+/* "resource pack" after one that isn't a mod */
+.kind {
+  margin-left: 0.6em;
+  font-size: 0.85em;
+  opacity: 0.65;
 }
 
 /* Phones: the panels use the full width. */
