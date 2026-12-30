@@ -172,11 +172,14 @@ const ServerStatus = ({ loading, status, showPlayers = true, pingUrl, pingPlace,
   )
 }
 
-// "1:20:05": how long it's been up, like a call timer, ticking each second.
+// "25:13", then "1:20:05": how long it's been up, like a call timer, ticking
+// each second; hours only once there is one.
 export function upFor(ms: number) {
   const total = Math.max(0, Math.floor(ms / 1000))
   const two = (n: number) => String(n).padStart(2, '0')
-  return `${Math.floor(total / 3600)}:${two(Math.floor(total / 60) % 60)}:${two(total % 60)}`
+  const hours = Math.floor(total / 3600)
+  const rest = `${two(Math.floor(total / 60) % 60)}:${two(total % 60)}`
+  return hours ? `${hours}:${rest}` : rest
 }
 
 // After the lamp, like a call's timer: how long it's been up.
@@ -190,7 +193,7 @@ function OnlineFor({ since }: { since: string }) {
   if (Number.isNaN(start)) return null
   return (
     <Hint text="How long it's been online, since it was woken" underline={false}>
-      <span className={`${styles.statusText} ${styles.online} ${styles.timer}`}>({upFor(now - start)})</span>
+      <span className={`${styles.statusText} ${styles.online} ${styles.timer}`}>{upFor(now - start)}</span>
     </Hint>
   )
 }
