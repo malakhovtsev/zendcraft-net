@@ -17,6 +17,13 @@ import { botConfigured, discord } from './botApi';
 export const WAKE_BUTTON = 'wake:'; // + slug
 
 const when = (iso: string) => `<t:${Math.floor(Date.parse(iso) / 1000)}:R>`;
+// "6m", "1h 20m": how long it's been up, like the site's timer but without
+// seconds (the message is redrawn once a minute, not every second).
+export const upFor = (ms: number) => {
+  const minutes = Math.max(0, Math.floor(ms / 60_000));
+  const h = Math.floor(minutes / 60);
+  return h ? `${h}h ${minutes % 60}m` : `${minutes}m`;
+};
 const idle = (s = 0) => (s % 3600 === 0 ? `${s / 3600} h` : `${Math.round(s / 60)} min`);
 
 // What players type in Multiplayer: the port only when it isn't Minecraft's.
@@ -108,7 +115,7 @@ export function panelMessage(server: GameServerConfig, p: PanelRecord, online: n
     region && `**Region:** ${region}`,
     version && `**Version:** ${version}`,
     // <…> keeps Discord from adding a preview of the page.
-    counts && `**Mods:** [${counts}](<https://zendcraft.net/${server.slug}/mods/>)${fresh ? ` · ${fresh} new` : ''}`,
+    counts && `**Mods:** [${counts}](<https://zendcraft.net/${server.slug}/mods/>)${fresh ? ` · *${fresh} new*` : ''}`,
   ]
     .filter(Boolean)
     .join('\n');
@@ -121,8 +128,18 @@ export function panelMessage(server: GameServerConfig, p: PanelRecord, online: n
       notes.push(`${by ? `Woken by ${by} · ` : ''}ready in up to 5 minutes`);
       break;
     case 'up':
-      state = `**Status:** Online ${LAMP_ON}\n**Players:** ${online}`;
-      notes.push(`${by ? `Woken by ${by} · ` : ''}sleeps after ${idle(server.idleSeconds)} without players`);
+      {
+        const since = p.upAt || p.wokeAt;
+        state = `**Status:** Online ${LAMP_ON}${since ? ` (${upFor(now - Date.parse(since))})` : ''}\n**Players:** ${online}`;
+      }
+      // Who, without "x minutes ago": the timer above already says how long.
+      {
+        // Empty: when it'll sleep, counting down on its own ("in 16 minutes").
+        const empty = online === 0 ? p.emptySince || p.upAt || p.wokeAt : undefined;
+        const sleeps = empty && server.idleSeconds ? Date.parse(empty) + server.idleSeconds * 1000 : 0;
+        const when = sleeps > now ? `sleeps <t:${Math.floor(sleeps / 1000)}:R> if nobody joins` : `sleeps after ${idle(server.idleSeconds)} without players`;
+        notes.push(`${p.wokeBy ? `Woken by <@${p.wokeBy}> · ` : ''}${when}`);
+      }
       break;
     case 'failed':
       state = `**Status:** Didn't start ${LAMP_OFF}`;

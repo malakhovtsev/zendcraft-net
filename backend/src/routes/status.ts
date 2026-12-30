@@ -7,7 +7,7 @@ import { getRealm } from '../sessions/store';
 const router = Router();
 
 async function statusOf(server: GameServerConfig) {
-  const { state, ping } = await getServerStatus({ server });
+  const { state, ping, since } = await getServerStatus({ server });
   return {
     slug: server.slug,
     label: server.label,
@@ -17,6 +17,7 @@ async function statusOf(server: GameServerConfig) {
     playerCount: ping?.playersOnline ?? 0,
     maxPlayers: ping?.playersMax ?? null,
     motd: ping ? cleanMotd(ping.motd) : null,
+    since: since?.toISOString() ?? null, // online since it was woken
   };
 }
 

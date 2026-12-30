@@ -11,6 +11,7 @@ export type ServerState = 'online' | 'waking' | 'sleeping' | 'offline';
 export interface ServerStatus {
   state: ServerState;
   ping?: LegacyStatus;
+  since?: Date; // online: when the machine was created (woken), if known
 }
 
 // Discord needs an answer within 3 s, so it passes shorter timeouts.
@@ -34,7 +35,7 @@ export async function getServerStatus({
 
   try {
     const ping = await pingLegacy(server.host, server.port, pingTimeoutMs);
-    return { state: 'online', ping };
+    return { state: 'online', ping, ...(createdAt && { since: createdAt }) };
   } catch {
     const justCreated = createdAt !== null && Date.now() - createdAt.getTime() < WAKE_GRACE_MS;
     return { state: justCreated ? 'waking' : 'offline' };

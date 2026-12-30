@@ -9,6 +9,9 @@ const mocks = vi.hoisted(() => ({
   putStats: vi.fn(),
   recordBilling: vi.fn(),
   refreshLeaderboard: vi.fn(),
+  panel: {} as Record<string, unknown>,
+  updatePanel: vi.fn(),
+  setLiveDot: vi.fn(),
 }));
 
 vi.mock('../src/config', () => ({
@@ -18,6 +21,8 @@ vi.mock('../src/config', () => ({
   gameServers: [{ id: 'java-1.5.2' }, { id: 'java-creative' }],
 }));
 vi.mock('../src/discord/leaderboard', () => ({ refreshLeaderboard: mocks.refreshLeaderboard }));
+vi.mock('../src/discord/panel', () => ({ updatePanel: mocks.updatePanel }));
+vi.mock('../src/discord/liveDot', () => ({ setLiveDot: mocks.setLiveDot }));
 vi.mock('../src/sessions/store', () => ({
   listOnline: async () => mocks.online,
   closeSession: mocks.closeSession,
@@ -25,6 +30,7 @@ vi.mock('../src/sessions/store', () => ({
   recordDeath: mocks.recordDeath,
   putStats: mocks.putStats,
   recordBilling: mocks.recordBilling,
+  updatePanel: async () => mocks.panel,
 }));
 
 const { default: app } = await import('../src/app');
@@ -39,6 +45,9 @@ beforeEach(() => {
   mocks.online = [];
   mocks.closeSession.mockReset();
   mocks.markOnline.mockReset();
+  mocks.updatePanel.mockReset();
+  mocks.setLiveDot.mockReset();
+  mocks.panel = {};
 });
 
 const post = (body: unknown, token = 'secret-token') =>
@@ -174,5 +183,33 @@ describe('POST /api/game-events', () => {
       ['Alex', 3600, 'server stopped'],
       ['Sam', 1800, 'server stopped'],
     ]);
+  });
+
+  it('the first up starts the timer and the empty countdown; the second up keeps them', async () => {
+    const at = '2026-12-30T10:00:00Z';
+    await post({ server: 'java-creative', events: [{ type: 'up', at }] });
+    expect(mocks.updatePanel).toHaveBeenLastCalledWith({ id: 'java-creative' }, { state: 'up', upAt: at, emptySince: at });
+    mocks.panel = { state: 'up' };
+    await post({ server: 'java-creative', events: [{ type: 'up', at: '2026-12-30T10:00:30Z' }] });
+    expect(mocks.updatePanel).toHaveBeenLastCalledWith({ id: 'java-creative' }, { state: 'up' });
+  });
+
+  it('joins clear "empty since"; the last leave sets it', async () => {
+    mocks.panel = { state: 'up' };
+    mocks.online = [{ player: 'Steve', since: '2026-12-30T10:00:00Z' }];
+    await post({ server: 'java-creative', events: [{ type: 'join', player: 'Alex', at: '2026-12-30T10:05:00Z' }] });
+    expect(mocks.updatePanel).toHaveBeenLastCalledWith({ id: 'java-creative' }, { state: 'up', emptySince: '' });
+    mocks.online = [];
+    await post({ server: 'java-creative', events: [{ type: 'leave', player: 'Steve', at: '2026-12-30T10:09:00Z' }] });
+    expect(mocks.updatePanel).toHaveBeenLastCalledWith({ id: 'java-creative' }, { state: 'up', emptySince: '2026-12-30T10:09:00Z' });
+  });
+
+  it('alive redraws the status message (its timer) without renaming the channel', async () => {
+    mocks.panel = { state: 'up' };
+    mocks.refreshLeaderboard.mockReset();
+    expect((await post({ server: 'java-creative', events: [{ type: 'alive', at: '2026-12-30T10:01:00Z' }] })).status).toBe(200);
+    expect(mocks.updatePanel).toHaveBeenLastCalledWith({ id: 'java-creative' }, { state: 'up' });
+    expect(mocks.setLiveDot).not.toHaveBeenCalled();
+    expect(mocks.refreshLeaderboard).not.toHaveBeenCalled();
   });
 });
