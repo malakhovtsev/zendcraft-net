@@ -61,26 +61,6 @@ export const DISCORD_INVITE = 'https://discord.gg/McyvbNsrED'
 
 export const servers: ServerConfig[] = [
   {
-    slug: 'classic',
-    nav: 'Classic',
-    title: 'Java Edition: OG Survival',
-    tagline: {
-      word: 'NOSTALGIA',
-      hint: 'Picked as one of the first and most nostalgic versions among most of our friends.',
-    },
-    headerImage: '/images/header/java-og.webp',
-    region: { name: 'Germany', flag: 'DE' },
-    // Hetzner's test server in Falkenstein, the game server's datacenter.
-    status: { kind: 'live', api: '/api/servers/classic', pingUrl: 'https://fsn1-speed.hetzner.com/', pingPlace: 'Germany' },
-    details: [
-      ['Version', '1.5.2'],
-      ['Difficulty', 'NORMAL'],
-    ],
-    info: '/info/java-1.5.2.json',
-    joinOnDiscord: true,
-    map: { tiles: '/map-tiles/java-1.5.2', live: '/live/java-1.5.2.json' },
-  },
-  {
     slug: 'creative',
     nav: 'Creative',
     title: 'Java Edition: Creative Mode',
@@ -122,6 +102,26 @@ export const servers: ServerConfig[] = [
     regions: ['Germany', 'US East'],
     joinOnDiscord: true,
     map: { tiles: '/map-tiles/java-modern', live: '/live/java-modern.json' },
+  },
+  {
+    slug: 'classic',
+    nav: 'Classic',
+    title: 'Java Edition: OG Survival',
+    tagline: {
+      word: 'NOSTALGIA',
+      hint: 'Picked as one of the first and most nostalgic versions among most of our friends.',
+    },
+    headerImage: '/images/header/java-og.webp',
+    region: { name: 'Germany', flag: 'DE' },
+    // Hetzner's test server in Falkenstein, the game server's datacenter.
+    status: { kind: 'live', api: '/api/servers/classic', pingUrl: 'https://fsn1-speed.hetzner.com/', pingPlace: 'Germany' },
+    details: [
+      ['Version', '1.5.2'],
+      ['Difficulty', 'NORMAL'],
+    ],
+    info: '/info/java-1.5.2.json',
+    joinOnDiscord: true,
+    map: { tiles: '/map-tiles/java-1.5.2', live: '/live/java-1.5.2.json' },
   },
   {
     slug: 'bedrock',
