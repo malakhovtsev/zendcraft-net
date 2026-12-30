@@ -12,3 +12,9 @@
   text-shadow: 2px 2px 4px #000;
   border-top: 4px solid #6b4e16;
 }
+
+.disclaimer {
+  margin-top: 0.4rem;
+  font-size: 0.75rem;
+  opacity: 0.75;
+}
