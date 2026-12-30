@@ -8,7 +8,7 @@ import YouTubeShorts from '@/components/media/YouTubeShorts/YouTubeShorts';
 import ServerStatus, { ServerStatusData } from '@/components/server/ServerStatus/ServerStatus';
 import { DISCORD_INVITE, LOCATIONS, ServerConfig } from '@/config/servers';
 import styles from './ServerPage.module.css';
-import { modEntries, useRecommended } from '@/config/mods';
+import { modEntries, modLabel, useRecommended } from '@/config/mods';
 
 const POLL_MS = 10_000;
 
@@ -180,7 +180,7 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
         : liveStatus);
   const { details, mods, clientMods, rules, place } = useDetails(server);
   // Mods worth adding on the player's side (also in the Discord status message)
-  const recommended = (useRecommended(server.slug) ?? []).map((m) => m.title);
+  const recommended = (useRecommended(server.slug) ?? []).map(modLabel);
   // Where it last ran, if it published that (it can move)
   const region = place?.region ?? server.region;
   const RegionFlag = region.flag ? Flag[region.flag] : null;

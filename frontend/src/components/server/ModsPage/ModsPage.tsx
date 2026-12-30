@@ -39,6 +39,7 @@ function ModList({ mods, links = true }: { mods: ModEntry[]; links?: boolean }) 
           ) : (
             m.title
           )}
+          {m.type === 'resourcepack' && <span className={styles.kind}>resource pack</span>}
           {isNew(m) && <span className={styles.new}>New</span>}
         </li>
       ))}
