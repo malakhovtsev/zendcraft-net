@@ -20,6 +20,8 @@ vi.mock('../src/gameServer/hetzner', () => ({ findServer }));
 
 const pingLegacy = vi.hoisted(() => vi.fn());
 vi.mock('../src/minecraft/legacyPing', () => ({ pingLegacy }));
+const panel = vi.hoisted(() => ({ record: {} as Record<string, string> }));
+vi.mock('../src/sessions/store', () => ({ updatePanel: async () => panel.record, getRealm: async () => ({}) }));
 
 import app from '../src/app';
 
@@ -72,6 +74,16 @@ describe('GET /api/servers/:slug', () => {
       motd: 'ZendCraft.net',
       since: created.toISOString(),
     });
+  });
+
+  it('counts online from when Minecraft came up, as the Discord status message does', async () => {
+    findServer.mockResolvedValue({ status: 'running', created: minutesAgo(60) });
+    pingLegacy.mockResolvedValue(ping);
+    panel.record = { state: 'up', upAt: '2026-12-30T10:03:00Z' };
+    expect(await status()).toMatchObject({ state: 'online', since: '2026-12-30T10:03:00Z' });
+    panel.record = { state: 'asleep', upAt: '2026-12-29T10:03:00Z' }; // a stale one: the machine's time
+    expect((await status()).since).not.toBe('2026-12-29T10:03:00Z');
+    panel.record = {};
   });
 
   it('is waking when a fresh server does not answer yet', async () => {
