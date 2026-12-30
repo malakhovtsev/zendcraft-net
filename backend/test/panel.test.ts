@@ -35,7 +35,7 @@ describe('status message', () => {
   it('up: how long, players and the idle time, only the page link', () => {
     const now = Date.parse('2026-12-27T11:25:00Z');
     const m = panelMessage(server, { state: 'up', ...woke, upAt: '2026-12-27T10:03:00Z' }, 2, { version: '1.17.1' }, now);
-    expect(m.content).toBe(`${top}**Status:** Online ${LAMP_ON} (1h 22m)\n**Players:** 2\n-# Woken by <@123> · sleeps after 30 min without players${end}`);
+    expect(m.content).toBe(`${top}**Status:** Online ${LAMP_ON} 1h 22m\n**Players:** 2\n-# Woken by <@123> · sleeps after 30 min without players${end}`);
     expect(m.components[0].components).toEqual([
       expect.objectContaining({ style: 5, label: 'Server page', url: expect.stringMatching(/^https:\/\/zendcraft\.net\/\w+\/$/) }),
     ]);
@@ -45,7 +45,7 @@ describe('status message', () => {
   it('up and empty: when it sleeps, counting down on its own', () => {
     const now = Date.parse('2026-12-29T12:10:00Z');
     const m = panelMessage(server, { state: 'up', upAt: '2026-12-29T12:00:00Z', emptySince: '2026-12-29T12:04:00Z' }, 0, {}, now);
-    expect(m.content).toContain(`**Status:** Online ${LAMP_ON} (10m)\n**Players:** 0\n-# Sleeps <t:${Date.parse('2026-12-29T12:34:00Z') / 1000}:R> if nobody joins`);
+    expect(m.content).toContain(`**Status:** Online ${LAMP_ON} 0h 10m\n**Players:** 0\n-# Sleeps <t:${Date.parse('2026-12-29T12:34:00Z') / 1000}:R> if nobody joins`);
     // Someone on, or the countdown already over: the plain rule
     expect(panelMessage(server, { state: 'up', emptySince: '' }, 1, {}, now).content).toContain('Sleeps after 30 min without players');
     expect(panelMessage(server, { state: 'up', emptySince: '2026-12-29T11:00:00Z' }, 0, {}, now).content).toContain('Sleeps after 30 min');
