@@ -38,6 +38,7 @@ export interface ModEntry {
   title: string;
   slug?: string; // its Modrinth project
   added?: string;
+  type?: 'resourcepack'; // not a mod
 }
 
 export interface PanelInfo {

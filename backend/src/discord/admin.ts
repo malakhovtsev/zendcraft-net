@@ -223,9 +223,9 @@ export function adminCommands(servers: { slug: string; label: string; configurab
         return [
           {
             name: 'add',
-            description: 'Recommend a mod from Modrinth',
+            description: 'Recommend a mod or resource pack from Modrinth (the mods it requires come along)',
             type: 1,
-            options: [modded, { name: 'mod', description: "Its Modrinth slug: the end of its link, e.g. sodium", type: 3, required: true, max_length: 64 }],
+            options: [modded, { name: 'mod', description: 'Modrinth slugs: the end of each link, e.g. sodium; several with commas', type: 3, required: true, max_length: 300 }],
           },
           {
             name: 'remove',
