@@ -948,18 +948,22 @@ def sleeps_at():
     """When the idle check will put an empty server to sleep, as the status
     message's countdown: the first check at or after the last time it saw a
     player plus the idle limit (checks run every 5 minutes, so not exactly
-    then). Now if it's already going to sleep (sleep() stops the timer, so it
-    has no next run); None if it can't tell."""
+    then). Now if it's already going to sleep (sleep() stops the check's
+    timer); None if it can't tell, and the bot estimates instead."""
+    def systemctl(*args):
+        return subprocess.run(["systemctl", *args], capture_output=True, text=True, timeout=5).stdout.strip()
+
     try:
-        due = LAST_ACTIVE.stat().st_mtime + int(env("IDLE_SECONDS"))
-        shown = subprocess.run(
-            ["systemctl", "show", "zendcraft-idle.timer", "--timestamp=unix", "-p", "NextElapseUSecRealtime", "--value"],
-            capture_output=True, text=True, timeout=5,
-        ).stdout.strip()
-        if not shown or shown in ("0", "@0", "n/a"):
+        if systemctl("is-active", "zendcraft-idle.timer") != "active":
             return time.time()
-        next_check = float(shown.lstrip("@"))
-    except Exception:  # noqa: BLE001 - no countdown then
+        due = LAST_ACTIVE.stat().st_mtime + int(env("IDLE_SECONDS"))
+        # The timer counts from boot, so only list-timers gives its next run as
+        # a real time (microseconds since 1970); show's Realtime field is empty.
+        timers = json.loads(systemctl("list-timers", "zendcraft-idle.timer", "--all", "-o", "json"))
+        next_check = timers[0]["next"] / 1_000_000
+    except Exception:  # noqa: BLE001 - an older systemd, or mid-change
+        return None
+    if next_check <= 0:
         return None
     return next_check + max(0, math.ceil((due - next_check) / IDLE_CHECK_EVERY)) * IDLE_CHECK_EVERY
 
