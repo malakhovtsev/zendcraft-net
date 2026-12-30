@@ -5,7 +5,7 @@ import styles from './Platforms.module.css';
 // character per pixel, '.' empty), after each platform's well-known mark.
 const COLORS: Record<string, string> = {
   w: '#f2f2f2', // white, like the site's text
-  k: '#202020', // black
+  k: '#2c2c2c', // dark grey: the shadow (solid black) still shows around it
   g: '#a8a8a8', // grey: the penguin's beak and feet
 };
 
