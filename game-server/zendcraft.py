@@ -1512,6 +1512,10 @@ def agent():
         if alive_from and time.time() >= next_alive and time.time() - alive_from >= ALIVE_EVERY:
             next_alive = time.time() + ALIVE_EVERY
             try:
+                # Not while going to sleep (it runs apart from this loop and
+                # stops Minecraft first): the bot would show it up again.
+                if subprocess.run(["systemctl", "is-active", "--quiet", "minecraft.service"], timeout=5).returncode != 0:
+                    raise RuntimeError("Minecraft isn't running")
                 alive = {"type": "alive", "at": now_iso()}
                 when = None if online else sleeps_at()
                 if when:

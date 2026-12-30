@@ -111,7 +111,11 @@ router.post('/game-events', express.json({ limit: '64kb' }), async (req, res) =>
   // Discord: the dot leading its status channel's name and its status
   // message. Up (or anyone joining or leaving, in case "up" was missed) means
   // online; stop means asleep; the wake workflow giving up means it failed.
-  const last = [...events].reverse().find((e: GameEvent) => ['up', 'alive', 'join', 'leave', 'stop', 'wake-failed'].includes(e.type));
+  // An alive only refreshes a server that's up: one that arrives after the
+  // stop (sent as the machine went to sleep) mustn't show it up again.
+  const changes = (types: string[]) => [...events].reverse().find((e: GameEvent) => types.includes(e.type));
+  let last = changes(['up', 'join', 'leave', 'stop', 'wake-failed']) ?? changes(['alive']);
+  if (last?.type === 'alive' && (await store.updatePanel(config.id, {}))?.state !== 'up') last = undefined;
   if (last) {
     const live = last.type !== 'stop' && last.type !== 'wake-failed';
     // Not for the once-a-minute alive: a channel can only be renamed twice
