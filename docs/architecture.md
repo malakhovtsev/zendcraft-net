@@ -16,7 +16,7 @@ A Next.js (TypeScript) site exported as static files to S3. `www.zendcraft.net` 
 
 ## API
 
-A Node.js/Express service that reports every game server's status (`GET /api/servers`, or one with `/api/servers/:slug`), from the server list Terraform builds out of `servers.json`: asleep if Hetzner has no machine for it, otherwise from the pre-1.7 [server list ping](../backend/src/minecraft/legacyPing.ts), implemented directly over TCP. While it's online the answer includes `since`: when Hetzner created the machine, i.e. when it was woken, for the page's timer.
+A Node.js/Express service that reports every game server's status (`GET /api/servers`, or one with `/api/servers/:slug`), from the server list Terraform builds out of `servers.json`: asleep if Hetzner has no machine for it, otherwise from the pre-1.7 [server list ping](../backend/src/minecraft/legacyPing.ts), implemented directly over TCP. While it's online the answer includes `since`, for the page's timer: when Minecraft came up (the `up` event the Discord status message counts from too, so both agree), or when Hetzner created the machine if that's missing.
 
 ## Edge
 
