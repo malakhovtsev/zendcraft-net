@@ -185,6 +185,11 @@ describe('POST /api/game-events', () => {
     ]);
   });
 
+  it('a stop records when it went to sleep, for "last online"', async () => {
+    await post({ server: 'java-creative', events: [{ type: 'stop', at: '2026-12-30T11:00:00Z' }] });
+    expect(mocks.updatePanel).toHaveBeenLastCalledWith({ id: 'java-creative' }, { state: 'asleep', sleptAt: '2026-12-30T11:00:00Z' });
+  });
+
   it('the first up starts the timer and the empty countdown; the second up keeps them', async () => {
     const at = '2026-12-30T10:00:00Z';
     await post({ server: 'java-creative', events: [{ type: 'up', at }] });

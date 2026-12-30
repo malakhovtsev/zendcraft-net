@@ -124,7 +124,12 @@ router.post('/game-events', express.json({ limit: '64kb' }), async (req, res) =>
       }
     }
     try {
-      await updatePanel(config, { state: live ? 'up' : last.type === 'stop' ? 'asleep' : 'failed', ...(live && (await upTimes(config.id, events))) });
+      await updatePanel(config, {
+        state: live ? 'up' : last.type === 'stop' ? 'asleep' : 'failed',
+        ...(live && (await upTimes(config.id, events))),
+        // When it went to sleep: "last online 30 minutes ago"
+        ...(last.type === 'stop' && { sleptAt: last.at }),
+      });
     } catch (err) {
       console.error('Status message not updated:', (err as Error).message);
     }

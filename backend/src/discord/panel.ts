@@ -156,7 +156,14 @@ export function panelMessage(server: GameServerConfig, p: PanelRecord, online: n
       break;
     default:
       state = `**Status:** Sleeping ${LAMP_OFF}`;
-      notes.push(`${by ? `Last woken by ${by} · takes` : 'Takes'} up to 5 minutes to wake`);
+      // When it was last online (it went to sleep), and who woke it then,
+      // without a second time; before the first recorded sleep, when it was
+      // last woken.
+      if (p.sleptAt) {
+        notes.push(`Last online ${when(p.sleptAt)}${p.wokeBy ? ` · last woken by <@${p.wokeBy}>` : ''}`);
+      } else {
+        notes.push(`${by ? `Last woken by ${by} · takes` : 'Takes'} up to 5 minutes to wake`);
+      }
   }
   // Two blocks: what a player needs to join, then the state with one note
   // (who woke it...) right above the Wake up button it goes with.
