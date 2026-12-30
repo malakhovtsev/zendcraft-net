@@ -11,5 +11,5 @@
 .icon {
   display: block;
   /* The same hard shadow as the site's text */
-  filter: drop-shadow(2px 2px 0 rgba(0, 0, 0, 0.35));
+  filter: drop-shadow(2px 2px 0 #000);
 }
