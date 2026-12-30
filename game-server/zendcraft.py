@@ -871,7 +871,8 @@ def changed_game_rules():
 def server_info(port):
     """What the site shows about this server, read from the server itself:
     the version it reports, and difficulty and game mode from its settings
-    (newer versions write names, older ones numbers). Mods, if any."""
+    (newer versions write names, older ones numbers), and the player limit.
+    Mods, if any."""
     props = read_properties()
     difficulty = props.get("difficulty", "")
     game_mode = props.get("gamemode", "")
@@ -881,6 +882,9 @@ def server_info(port):
         "difficulty": DIFFICULTIES.get(difficulty, difficulty.upper()),
         "gameMode": GAME_MODES.get(game_mode, game_mode.upper()),
     }
+    # max-players, for the Discord status message's "Players: 1/10"
+    if props.get("max-players", "").isdigit() and 0 < int(props["max-players"]) <= 1000:
+        info["maxPlayers"] = int(props["max-players"])
     jars = sorted(p.stem for p in (SERVER_DIR / "mods").glob("*.jar")) if (SERVER_DIR / "mods").is_dir() else []
     # Their names from the setup that installed them ("Distant Horizons"),
     # file names otherwise

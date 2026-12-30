@@ -50,6 +50,7 @@ export interface ModEntry {
 
 export interface PanelInfo {
   version?: string;
+  maxPlayers?: number; // server.properties' max-players, as the server publishes it
   location?: string;
   required?: ModEntry[]; // the mods players must install (the server's clientMods)
   recommended?: ModEntry[]; // optional ones worth adding (/recommend)
@@ -91,6 +92,7 @@ async function publishedInfo(server: GameServerConfig): Promise<PanelInfo> {
   const ok = (v: unknown) => (typeof v === 'string' && /^[\w.+ -]{1,40}$/.test(v) ? v : undefined);
   return {
     version: ok(info.version),
+    maxPlayers: Number.isInteger(info.maxPlayers) && (info.maxPlayers as number) > 0 && (info.maxPlayers as number) <= 1000 ? (info.maxPlayers as number) : undefined,
     location: ok(info.location),
     required: modEntries(info.clientMods),
     recommended: modEntries(recommended[server.slug]),
@@ -130,7 +132,7 @@ export function panelMessage(server: GameServerConfig, p: PanelRecord, online: n
     case 'up':
       {
         const since = p.upAt || p.wokeAt;
-        state = `**Status:** Online ${LAMP_ON}${since ? ` (${upFor(now - Date.parse(since))})` : ''}\n**Players:** ${online}`;
+        state = `**Status:** Online ${LAMP_ON}${since ? ` (${upFor(now - Date.parse(since))})` : ''}\n**Players:** ${online}${info.maxPlayers ? `/${info.maxPlayers}` : ''}`;
       }
       // Who, without "x minutes ago": the timer above already says how long.
       {
