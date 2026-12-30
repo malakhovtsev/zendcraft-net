@@ -57,8 +57,9 @@ describe('GET /api/servers/:slug', () => {
     expect(pingLegacy).not.toHaveBeenCalled();
   });
 
-  it('is online with players, max and a MOTD without colour codes', async () => {
-    findServer.mockResolvedValue({ status: 'running', created: minutesAgo(60) });
+  it('is online with players, max, a MOTD without colour codes and since when', async () => {
+    const created = minutesAgo(60);
+    findServer.mockResolvedValue({ status: 'running', created });
     pingLegacy.mockResolvedValue(ping);
     expect(await status()).toEqual({
       slug: 'classic',
@@ -69,6 +70,7 @@ describe('GET /api/servers/:slug', () => {
       playerCount: 2,
       maxPlayers: 20,
       motd: 'ZendCraft.net',
+      since: created.toISOString(),
     });
   });
 

@@ -137,6 +137,8 @@ export interface PanelRecord {
   state?: 'asleep' | 'waking' | 'up' | 'failed';
   wokeBy?: string;
   wokeAt?: string;
+  upAt?: string; // when Minecraft last came up (its "up" event)
+  emptySince?: string; // up with nobody on since then ("sleeps in 16 minutes"); '' while someone is
 }
 
 // Sets the given fields and returns the whole record; with `unlessWaking`,

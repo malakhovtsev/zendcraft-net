@@ -5,6 +5,7 @@ import { refreshLeaderboard } from '../discord/leaderboard';
 import { setLiveDot } from '../discord/liveDot';
 import { updatePanel } from '../discord/panel';
 import { applyEvents } from '../sessions/events';
+import * as store from '../sessions/store';
 import { GameEvent } from '../sessions/types';
 
 // The game server's agent reports joins, leaves and stops here. It's the only
@@ -38,7 +39,7 @@ function validEvent(e: unknown): e is GameEvent {
   if (typeof e !== 'object' || e === null) return false;
   const { type, player, at, reason, blocks, cause, stats } = e as Record<string, unknown>;
   if (typeof at !== 'string' || Number.isNaN(Date.parse(at))) return false;
-  if (type === 'up' || type === 'wake-failed') return true;
+  if (type === 'up' || type === 'alive' || type === 'wake-failed') return true;
   if (type === 'billed') {
     const { machine, serverType, hours } = e as Record<string, unknown>;
     return (
@@ -61,6 +62,21 @@ function validEvent(e: unknown): e is GameEvent {
   return (reason === undefined || shortText(reason)) && (blocks === undefined || validBlocks(blocks));
 }
 
+// For the status message: when it came up (its timer) and since when nobody's
+// been on (its "sleeps in 16 minutes"). The agent says "up" twice a wake, so
+// only the first counts; joins and leaves move "empty since".
+async function upTimes(server: string, events: GameEvent[]): Promise<store.PanelRecord> {
+  const times: store.PanelRecord = {};
+  const up = events.find((e) => e.type === 'up');
+  if (up && (await store.updatePanel(server, {}))?.state !== 'up') {
+    times.upAt = up.at;
+    times.emptySince = up.at;
+  }
+  const moved = [...events].reverse().find((e) => e.type === 'join' || e.type === 'leave');
+  if (moved) times.emptySince = (await store.listOnline(server)).length ? '' : moved.at;
+  return times;
+}
+
 const router = Router();
 
 router.post('/game-events', express.json({ limit: '64kb' }), async (req, res) => {
@@ -69,14 +85,14 @@ router.post('/game-events', express.json({ limit: '64kb' }), async (req, res) =>
   const { server, events } = req.body ?? {};
   if (!SERVERS.has(server)) return res.status(400).json({ error: 'unknown server' });
   if (!Array.isArray(events) || events.length > MAX_EVENTS || !events.every(validEvent)) {
-    return res.status(400).json({ error: `events must be up to ${MAX_EVENTS} join, leave, death, stats, up, stop or billed events` });
+    return res.status(400).json({ error: `events must be up to ${MAX_EVENTS} join, leave, death, stats, up, alive, stop or billed events` });
   }
 
   await applyEvents(server, events);
   // A finished session or a death changes the leaderboard. Never fails the
   // events: the next change refreshes it anyway.
   const config = gameServers.find((s) => s.id === server)!;
-  if (events.some((e: GameEvent) => !['join', 'up', 'wake-failed', 'billed'].includes(e.type))) {
+  if (events.some((e: GameEvent) => !['join', 'up', 'alive', 'wake-failed', 'billed'].includes(e.type))) {
     try {
       await refreshLeaderboard(config);
     } catch (err) {
@@ -86,16 +102,20 @@ router.post('/game-events', express.json({ limit: '64kb' }), async (req, res) =>
   // Discord: the dot leading its status channel's name and its status
   // message. Up (or anyone joining or leaving, in case "up" was missed) means
   // online; stop means asleep; the wake workflow giving up means it failed.
-  const last = [...events].reverse().find((e: GameEvent) => ['up', 'join', 'leave', 'stop', 'wake-failed'].includes(e.type));
+  const last = [...events].reverse().find((e: GameEvent) => ['up', 'alive', 'join', 'leave', 'stop', 'wake-failed'].includes(e.type));
   if (last) {
     const live = last.type !== 'stop' && last.type !== 'wake-failed';
-    try {
-      await setLiveDot(config, live ? 'green' : last.type === 'stop' ? 'orange' : 'red');
-    } catch (err) {
-      console.error('Live dot not updated:', (err as Error).message);
+    // Not for the once-a-minute alive: a channel can only be renamed twice
+    // in 10 minutes, and the dot is already green.
+    if (last.type !== 'alive') {
+      try {
+        await setLiveDot(config, live ? 'green' : last.type === 'stop' ? 'orange' : 'red');
+      } catch (err) {
+        console.error('Live dot not updated:', (err as Error).message);
+      }
     }
     try {
-      await updatePanel(config, { state: live ? 'up' : last.type === 'stop' ? 'asleep' : 'failed' });
+      await updatePanel(config, { state: live ? 'up' : last.type === 'stop' ? 'asleep' : 'failed', ...(live && (await upTimes(config.id, events))) });
     } catch (err) {
       console.error('Status message not updated:', (err as Error).message);
     }
