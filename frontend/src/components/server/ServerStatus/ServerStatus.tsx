@@ -24,6 +24,8 @@ export interface ServerStatusData {
   // On-demand servers report this; others only report online.
   state?: ServerState
   maxPlayers?: number | null
+  // Online: when it was woken (ISO), for how long it's been up.
+  since?: string | null
 }
 
 interface ServerStatusProps {
@@ -136,6 +138,7 @@ const ServerStatus = ({ loading, status, showPlayers = true, pingUrl, pingPlace,
           <span className={`${styles.statusText} ${statusClass}`}>{statusText}</span>
         )}
         <img className={styles.lampIcon} src={lampIcon} alt={lampAlt} />
+        {isOnline && !isPaused && status?.since && <OnlineFor since={status.since} />}
       </span>
 
       {isOnline && !isPaused && showPlayers && (
@@ -166,6 +169,29 @@ const ServerStatus = ({ loading, status, showPlayers = true, pingUrl, pingPlace,
         </>
       )}
     </p>
+  )
+}
+
+// "1:20:05": how long it's been up, like a call timer, ticking each second.
+export function upFor(ms: number) {
+  const total = Math.max(0, Math.floor(ms / 1000))
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${Math.floor(total / 3600)}:${two(Math.floor(total / 60) % 60)}:${two(total % 60)}`
+}
+
+// After the lamp, like a call's timer: how long it's been up.
+function OnlineFor({ since }: { since: string }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  const start = Date.parse(since)
+  if (Number.isNaN(start)) return null
+  return (
+    <Hint text="How long it's been online, since it was woken" underline={false}>
+      <span className={`${styles.statusText} ${styles.online} ${styles.timer}`}>({upFor(now - start)})</span>
+    </Hint>
   )
 }
 

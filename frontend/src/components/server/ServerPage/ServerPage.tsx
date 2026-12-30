@@ -16,6 +16,7 @@ const POLL_MS = 10_000;
 //   ?test-players-count=3   online with 3 players
 //   ?test-state=sleeping    or waking / offline / unavailable
 //   ?test-ping=250          signal bars for a 250 ms ping
+//   ?test-uptime=80         online for 1 h 20 min (with test-players-count)
 function testPing(): number | null {
   const ping = new URLSearchParams(window.location.search).get('test-ping');
   return ping === null ? null : Math.max(0, Number(ping) || 0);
@@ -29,7 +30,9 @@ function testStatus(): ServerStatusData | null {
     return { state, online: false, playerCount: 0 };
   }
   if (players !== null) {
-    return { state: 'online', online: true, playerCount: Math.max(0, Number(players) || 0), maxPlayers: 20 };
+    const uptime = Number(params.get('test-uptime'))
+    const since = uptime > 0 ? new Date(Date.now() - uptime * 60_000).toISOString() : null
+    return { state: 'online', online: true, playerCount: Math.max(0, Number(players) || 0), maxPlayers: 20, since };
   }
   return null;
 }
