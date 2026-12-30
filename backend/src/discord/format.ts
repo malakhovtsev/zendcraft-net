@@ -11,14 +11,12 @@
 // bottom, and a full-size one touched the line below).
 export const LAMP_ON = '<:lamp_on:1587395553346719835>';
 export const LAMP_OFF = '<:lamp_off:1587395555896860733>';
-// The site's pixel flags for the status message's region (Discord's own
-// emoji flags are smooth, the only non-pixel picture there): backend/emojis/
-// flag_*.png, the 61×39 drawings with a little more contrast and colour and a
-// deeper black (ffmpeg: eq=contrast=1.075:saturation=1.18:brightness=0.015,
-// curves=all='0/0 0.2/0.11 0.45/0.42 1/1'), doubled and raised to the baseline.
-export const FLAG_DE = '<:flag_de:1587395919249412221>';
-export const FLAG_FI = '<:flag_fi:1587395920754905110>';
-export const FLAG_US = '<:flag_us:1587395922252537927>';
+// Discord's own emoji flags for the status message's region: the top group
+// (what to know before joining) uses plain emojis, the status below keeps the
+// game's look (the pixel lamp and bell). The site keeps its pixel flags.
+export const FLAG_DE = '🇩🇪';
+export const FLAG_FI = '🇫🇮';
+export const FLAG_US = '🇺🇸';
 // A bell (villagers ring one to wake the village) for the Wake up button:
 // backend/emojis/bell.png, hand-drawn pixel art like the site's lamps (no
 // game textures).
