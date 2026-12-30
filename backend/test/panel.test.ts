@@ -149,6 +149,21 @@ describe('updating the status message', () => {
     expect(await sent({ version: '26.4.1' }, { creative: [{ title: '**bold**' }, 'Sodium'] })).toContain('[1 optional]');
   });
 
+  it('up: players out of the limit the server published, when it did', async () => {
+    mocks.updatePanel.mockReset().mockResolvedValue({ state: 'up', messageId: 'm' });
+    mocks.listOnline.mockResolvedValue([{ player: 'Steve', since: '2026-12-30T10:00:00Z' }]);
+    mocks.discord.mockReset().mockResolvedValue(null);
+    const players = async (info: object) => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => Response.json(String(url).endsWith('recommended-mods.json') ? {} : info));
+      await updatePanel(configured, {});
+      return (JSON.parse(mocks.discord.mock.lastCall![1].body).content as string).match(/\*\*Players:\*\* (\S+)/)![1];
+    };
+    expect(await players({ version: '26.4.1', maxPlayers: 10 })).toBe('1/10');
+    expect(await players({ version: '26.4.1' })).toBe('1');
+    expect(await players({ maxPlayers: '10' })).toBe('1');
+    expect(await players({ maxPlayers: 0 })).toBe('1');
+  });
+
   it('the region with its flag goes under the IP: where it last ran, else servers.json', () => {
     const here = { ...server, location: 'fsn1' };
     expect(panelMessage(here, {}, 0, { version: '26.4.1' }).content).toContain(
