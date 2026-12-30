@@ -222,4 +222,13 @@ describe('POST /api/game-events', () => {
     expect(mocks.setLiveDot).not.toHaveBeenCalled();
     expect(mocks.refreshLeaderboard).not.toHaveBeenCalled();
   });
+
+  it('a late alive after the stop leaves it asleep', async () => {
+    mocks.panel = { state: 'asleep' };
+    await post({ server: 'java-creative', events: [{ type: 'alive', at: '2026-12-30T08:23:46Z' }] });
+    expect(mocks.updatePanel).not.toHaveBeenCalled();
+    // In one batch, the stop wins over an alive after it
+    await post({ server: 'java-creative', events: [{ type: 'stop', at: '2026-12-30T08:23:42Z' }, { type: 'alive', at: '2026-12-30T08:23:46Z' }] });
+    expect(mocks.updatePanel).toHaveBeenLastCalledWith({ id: 'java-creative' }, { state: 'asleep', sleptAt: '2026-12-30T08:23:42Z' });
+  });
 });
