@@ -3,6 +3,8 @@
 // Only what the server can't report itself lives here: version and
 // difficulty are fallbacks until the game server publishes the real values.
 
+import { creativeTimeline, type TimelineEntry } from './timeline'
+
 export type FlagCode = 'DE' | 'US' | 'FI' | 'EARTH'
 
 // "2026-12" → "Dec 2026", like the site's other short dates.
@@ -55,6 +57,8 @@ export interface ServerConfig {
   map?: { tiles: string; live: string; startRadius?: number }
   // YouTube Shorts with a line above them
   shorts?: { intro: string; ids: string[] }
+  // Its history as a timeline under the map, which becomes "Today" (replaces shorts)
+  timeline?: TimelineEntry[]
 }
 
 export const DISCORD_INVITE = 'https://discord.gg/McyvbNsrED'
@@ -77,7 +81,7 @@ export const servers: ServerConfig[] = [
     joinOnDiscord: true,
     // The world reaches thousands of blocks past the city; open on the city
     map: { tiles: '/map-tiles/java-creative', live: '/live/java-creative.json', startRadius: 500 },
-    shorts: { intro: 'The city in videos:', ids: ['c3YCBiGu02E', 'Rl4gHAwp--Y'] },
+    timeline: creativeTimeline,
   },
   {
     slug: 'modern',

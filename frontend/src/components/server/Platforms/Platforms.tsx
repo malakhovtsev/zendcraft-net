@@ -144,7 +144,8 @@ const ICONS: Record<string, { name: string; pixels: string[] }> = {
 
 export type Platform = keyof typeof ICONS;
 
-function Icon({ pixels }: { pixels: string[] }) {
+// Draws a pixel grid (see COLORS); also used by the timeline's small icons
+export function Icon({ pixels }: { pixels: string[] }) {
   const width = pixels[0].length;
   return (
     <svg className={styles.icon} viewBox={`0 0 ${width} 12`} width={width * 2} height={24} shapeRendering="crispEdges" aria-hidden>

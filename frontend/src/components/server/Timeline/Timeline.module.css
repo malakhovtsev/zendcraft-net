@@ -1,0 +1,166 @@
+/* A line down the left with a pixel square at each entry. */
+.timeline {
+  list-style: none;
+  position: relative;
+  /* As wide as the map (640px) plus the line's gutter, centred, so the
+     line runs right beside the map and the text lines up with its edge. */
+  max-width: calc(640px + 44px);
+  margin: 0 auto;
+  padding: 0 0 0 40px;
+  text-align: left;
+  border-left: 4px solid rgba(0, 0, 0, 0.35);
+}
+
+.entry {
+  position: relative;
+  padding-bottom: 48px;
+}
+
+.entry:last-child {
+  padding-bottom: 8px;
+}
+
+/* "How it got here": a quiet label where the story starts */
+.divider {
+  position: relative;
+  margin: 8px 0 40px;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 0.9rem;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+}
+
+/* Lands a little below the top so the title isn't under the edge */
+.entry[id] {
+  scroll-margin-top: 24px;
+}
+
+/* The way back up, at the end of the line */
+.back {
+  padding-bottom: 8px;
+}
+
+.back button {
+  font: inherit;
+  color: #000;
+  background: #c6c6c6;
+  border: 2px solid #000;
+  box-shadow: inset -2px -2px 0 #555, inset 2px 2px 0 #fff;
+  padding: 6px 14px;
+  cursor: pointer;
+}
+
+.back button:hover {
+  background: #d8d8ff;
+}
+
+.dot {
+  position: absolute;
+  left: -50px; /* centred on the line */
+  top: 4px;
+  width: 16px;
+  height: 16px;
+  background: #ffd700;
+  box-shadow: 2px 2px 0 #000;
+}
+
+.year {
+  color: #ffd700;
+  font-size: 1.1rem;
+}
+
+/* The Minecraft version, quieter than the year */
+.version {
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 0.9rem;
+}
+
+.title {
+  margin-top: 4px;
+  font-size: 1.4rem;
+}
+
+.text {
+  margin-top: 8px;
+  max-width: 640px;
+}
+
+.media {
+  margin-top: 16px;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.image img {
+  display: block;
+  width: 100%;
+  max-width: 900px;
+  height: auto;
+  border: 4px solid #000;
+  image-rendering: auto;
+}
+
+/* A smaller moment under an entry: an orange dot, an icon and a line. */
+.moment {
+  position: relative;
+  margin-top: -24px;
+  padding-bottom: 48px;
+}
+
+.smallDot {
+  position: absolute;
+  left: -48px;
+  top: 6px;
+  width: 12px;
+  height: 12px;
+  background: var(--status-off);
+  box-shadow: 2px 2px 0 #000;
+}
+
+.momentBody {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Screenshots two to a row; with an odd number the first spans the row */
+.gallery {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.oddGallery > :first-child {
+  grid-column: 1 / -1;
+}
+
+/* A moment's own picture, under its line */
+.momentMedia {
+  margin-top: 16px;
+  max-width: 640px;
+}
+
+/* Phones: a thinner line closer to the edge. */
+@media (max-width: 600px) {
+  .timeline {
+    padding-left: 24px;
+    border-left-width: 3px;
+  }
+
+  .dot {
+    left: -31px;
+    width: 12px;
+    height: 12px;
+  }
+
+  .smallDot {
+    left: -30px;
+    width: 10px;
+    height: 10px;
+  }
+}
+
