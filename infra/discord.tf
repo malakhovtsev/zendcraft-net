@@ -128,8 +128,11 @@ data "aws_iam_policy_document" "discord_table" {
 
   # /rollback: list a world's backups and copy an earlier one over the
   # current one (never delete: the replaced backup stays in the history).
+  # ListBucket (names only) so a file that isn't there reads as missing,
+  # not as access denied: S3 hides which keys exist from roles that can't
+  # list, and a server that never had /setup has no setup.json.
   statement {
-    actions   = ["s3:ListBucketVersions"]
+    actions   = ["s3:ListBucketVersions", "s3:ListBucket"]
     resources = [aws_s3_bucket.world_backups.arn]
   }
 
