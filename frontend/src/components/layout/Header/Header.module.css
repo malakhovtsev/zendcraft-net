@@ -87,8 +87,17 @@
     max-width: 20rem;
   }
 
+  /* Two buttons a row, all the same width: a square of four */
+  .nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 10rem));
+    justify-content: center;
+    gap: 0.75rem;
+  }
+
   .navLink {
-    padding: 0.65rem 1.15rem;
+    padding: 0.65rem 0.5rem;
     font-size: 0.9rem;
+    text-align: center;
   }
 }
