@@ -63,10 +63,9 @@ export const creativeTimeline: TimelineEntry[] = [
     text: 'Started on 6 March 2019 and mostly built that spring and summer.',
     media: [
       { type: 'gallery', images: [
-        { src: '/images/timeline/city3-2.webp', alt: 'Wooden houses and gardens beside the beach, seen from above' },
-        { src: '/images/timeline/city3-3.webp', alt: 'The twisted glass tower and the treehouse' },
+        { src: '/images/timeline/city3-1.webp', alt: 'Wooden houses and gardens by the sea, seen from above' },
+        { src: '/images/timeline/city3-3.webp', alt: 'The twisted glass tower at the end of a road' },
         { src: '/images/timeline/city3-4.webp', alt: 'Houses along the railway by the sea' },
-        { src: '/images/timeline/city3-1.webp', alt: 'A copper dome and the streets around it' },
       ] },
     ],
   },
