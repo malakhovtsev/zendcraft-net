@@ -6,6 +6,7 @@ import Platforms from '@/components/server/Platforms/Platforms';
 import Hint from '@/components/ui/Hint/Hint';
 import WorldMap from '@/components/map/WorldMap/WorldMap';
 import YouTubeShorts from '@/components/media/YouTubeShorts/YouTubeShorts';
+import Timeline, { Entry } from '@/components/server/Timeline/Timeline';
 import ServerStatus, { ServerStatusData } from '@/components/server/ServerStatus/ServerStatus';
 import { DISCORD_INVITE, LOCATIONS, ServerConfig } from '@/config/servers';
 import styles from './ServerPage.module.css';
@@ -301,9 +302,8 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
         </p>
       )}
 
-      {server.map && !mapMissing && (
-        <>
-          <br />
+      {(() => {
+        const map = server.map && !mapMissing && (
           <WorldMap
             title={
               <Hint text="Everywhere explored so far, redrawn after every session. While the server is online, heads show where players are.">
@@ -316,19 +316,45 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
             startRadius={server.map.startRadius}
             onUnavailable={hideMap}
           />
-        </>
-      )}
-
-      {/* Join, then the map, then the videos */}
-      {server.shorts && (
-        <>
-          <br />
-          <br />
-          <p>{server.shorts.intro}</p>
-          <br />
-          <YouTubeShorts ids={server.shorts.ids} />
-        </>
-      )}
+        );
+        // A history: the map is its first point, "Today"
+        if (server.timeline) {
+          return (
+            <>
+              <br />
+              <br />
+              <Timeline
+                today={
+                  <Entry id="today" year={String(new Date().getFullYear())} title="Today" text="The city as it is now, live while the server is up. Feel free to move the map around." dot="var(--status-good)">
+                    {map}
+                  </Entry>
+                }
+                entries={server.timeline}
+              />
+            </>
+          );
+        }
+        return (
+          <>
+            {map && (
+              <>
+                <br />
+                {map}
+              </>
+            )}
+            {/* Join, then the map, then the videos */}
+            {server.shorts && (
+              <>
+                <br />
+                <br />
+                <p>{server.shorts.intro}</p>
+                <br />
+                <YouTubeShorts ids={server.shorts.ids} />
+              </>
+            )}
+          </>
+        );
+      })()}
     </main>
   );
 }
