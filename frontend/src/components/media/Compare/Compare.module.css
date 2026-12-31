@@ -1,0 +1,91 @@
+.frame {
+  position: relative;
+  width: 100%;
+  border: 4px solid #000;
+  cursor: ew-resize;
+  touch-action: pan-y; /* a sideways drag moves the handle, scrolling still works */
+  user-select: none;
+  overflow: hidden;
+}
+
+.frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.top {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* A white bar with a pixel knob, like a slider in the game's menus */
+.handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  margin-left: -2px;
+  background: #fff;
+  box-shadow: 2px 0 0 #000;
+  pointer-events: none;
+}
+
+.handle::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 16px;
+  height: 24px;
+  transform: translate(-50%, -50%);
+  background: #c6c6c6;
+  border: 2px solid #000;
+  box-shadow: inset -2px -2px 0 #555, inset 2px 2px 0 #fff;
+}
+
+.label {
+  position: absolute;
+  top: 8px;
+  padding: 2px 8px;
+  background: rgba(0, 0, 0, 0.55);
+  font-size: 0.85rem;
+  pointer-events: none;
+}
+
+.left {
+  left: 8px;
+}
+
+.right {
+  right: 8px;
+}
+
+/* The bottom strip: playing with its progress, then the hint to drag */
+.bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 10px;
+  background: rgba(0, 0, 0, 0.55);
+  font-size: 0.8rem;
+  pointer-events: none;
+}
+
+.track {
+  flex: 1;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  background: var(--status-good);
+}
