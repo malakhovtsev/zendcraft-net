@@ -18,16 +18,12 @@
   background: #000;
 }
 
-/* Phones: one under the other, nearly the full screen width. */
+/* Phones: one under the other, as wide as the column they're in (less the
+   frame, which sits outside the video). */
 @media (max-width: 600px) {
-  .shorts-wrapper {
-    width: 100vw;
-    margin-left: calc(50% - 50vw);
-  }
-
   .short-container {
     max-width: none;
-    width: 92vw;
+    width: calc(100% - 8px);
   }
 }
 
