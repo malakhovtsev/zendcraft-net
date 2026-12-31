@@ -146,6 +146,11 @@
 
 /* Phones: a thinner line closer to the edge. */
 @media (max-width: 600px) {
+  /* Screenshots one per row, big enough to see */
+  .gallery {
+    grid-template-columns: 1fr;
+  }
+
   .timeline {
     padding-left: 24px;
     border-left-width: 3px;
