@@ -315,6 +315,7 @@ export default function ServerPage({ server }: { server: ServerConfig }) {
             live={!loading && status?.state === 'online'}
             startRadius={server.map.startRadius}
             onUnavailable={hideMap}
+            fullBleed={!server.timeline}
           />
         );
         // A history: the map is its first point, "Today"
