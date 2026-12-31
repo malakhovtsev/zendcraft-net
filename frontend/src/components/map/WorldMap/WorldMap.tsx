@@ -31,6 +31,9 @@ interface WorldMapProps {
   // Called if the map can't be loaded (none drawn yet), instead of showing
   // an error; the page then leaves the whole section out.
   onUnavailable?: () => void
+  // Phones: the full screen width (false inside something indented, like the
+  // timeline, where it would stick out past the screen's edge)
+  fullBleed?: boolean
 }
 
 const SCALE_STEPS = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000]
@@ -39,7 +42,7 @@ const STALE_MS = 2 * 60_000 // older than this, the game server stopped updating
 
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
 
-const WorldMap = ({ tilesUrl, liveUrl, live = false, startRadius, title, onUnavailable }: WorldMapProps) => {
+const WorldMap = ({ tilesUrl, liveUrl, live = false, startRadius, title, onUnavailable, fullBleed = true }: WorldMapProps) => {
   const container = useRef<HTMLDivElement>(null)
   const heads = useRef<import('leaflet').LayerGroup | null>(null)
   const project = useRef<((x: number, z: number) => import('leaflet').LatLng) | null>(null)
@@ -49,6 +52,16 @@ const WorldMap = ({ tilesUrl, liveUrl, live = false, startRadius, title, onUnava
   const [error, setError] = useState(false)
   const [scaleBar, setScaleBar] = useState<{ blocks: number; px: number } | null>(null)
   const [cursor, setCursor] = useState<[number, number] | null>(null)
+  // Phones: a one-finger drag scrolls the page, so say how to move the map
+  const [twoFingers, setTwoFingers] = useState(false)
+  const hintTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const oneFingerScrolls = useRef(false) // set with the map: Leaflet knows phones
+  const onTouch = (e: React.TouchEvent) => {
+    clearTimeout(hintTimer.current)
+    if (!oneFingerScrolls.current || e.touches.length !== 1) return setTwoFingers(false)
+    setTwoFingers(true)
+    hintTimer.current = setTimeout(() => setTwoFingers(false), 1500)
+  }
 
   useEffect(() => {
     fetch(`${tilesUrl}/map.json`, { cache: 'no-cache' })
@@ -80,12 +93,16 @@ const WorldMap = ({ tilesUrl, liveUrl, live = false, startRadius, title, onUnava
         toLatLng(meta.origin[0] + meta.width, meta.origin[1]),
       )
 
+      oneFingerScrolls.current = L.Browser.mobile
       map = L.map(container.current, {
         crs: L.CRS.Simple,
         minZoom: 0,
         maxZoom: meta.maxZoom + 2,
         maxBounds: land.pad(0.3),
         scrollWheelZoom: false, // the page scrolls past it; zoom with the buttons or pinch
+        // Phones: one finger scrolls the page, two move and zoom the map
+        // (otherwise a map filling the screen traps the scroll)
+        dragging: !L.Browser.mobile,
         attributionControl: false,
         zoomSnap: 0.25, // so the explored land can fill the frame
         zoomDelta: 1,
@@ -199,11 +216,16 @@ const WorldMap = ({ tilesUrl, liveUrl, live = false, startRadius, title, onUnava
   if (error) return <p>The map isn&apos;t available right now.</p>
 
   return (
-    <div className={styles.frame}>
+    <div className={`${styles.frame} ${fullBleed ? styles.fullBleed : ''}`}>
       {title && <div className={styles.title}>{title}</div>}
-      <div ref={container} className={styles.map} />
+      <div ref={container} onTouchStart={onTouch} onTouchMove={onTouch} className={styles.map} />
+      {twoFingers && <div className={styles.twoFingers}>Use two fingers to move the map</div>}
       <div className={styles.footer}>
-        {cursor ? <span>{`X ${cursor[0]}  Z ${cursor[1]}`}</span> : <span className={styles.hoverHint}>Hover for coordinates</span>}
+        {cursor ? (
+          <span>{`X ${cursor[0]}  Z ${cursor[1]}`}</span>
+        ) : (
+          <span className={styles.hoverHint}>Hover for coordinates</span>
+        )}
         {scaleBar && (
           <span className={styles.scale}>
             <span className={styles.scaleBar} style={{ width: scaleBar.px }} />

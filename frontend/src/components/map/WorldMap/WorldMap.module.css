@@ -62,9 +62,11 @@
   border-top: none;
 }
 
-/* Phones: the full screen width, no side borders, a smaller footer. */
+/* Phones: at most about half the screen tall, so the page can always be
+   scrolled past it; the full screen width (unless it's inside something
+   indented), with a smaller footer. */
 @media (max-width: 600px) {
-  .frame {
+  .fullBleed {
     width: 100vw;
     margin-left: calc(50% - 50vw);
     border-left: none;
@@ -73,7 +75,7 @@
   }
 
   .map {
-    height: 70vh;
+    height: min(50svh, 420px);
   }
 
   .footer {
@@ -87,6 +89,21 @@
   .hoverHint {
     display: none;
   }
+}
+
+/* Shown for a moment when a phone touches the map with one finger (which
+   scrolls the page): over the map, above Leaflet's panes. */
+.twoFingers {
+  position: absolute;
+  inset: 0;
+  z-index: 1002;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(0, 0, 0, 0.55);
+  text-align: center;
+  pointer-events: none;
 }
 
 /* Leaflet's controls in the site's style. */
