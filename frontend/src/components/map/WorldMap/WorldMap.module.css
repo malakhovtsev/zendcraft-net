@@ -78,9 +78,16 @@
     height: min(50svh, 420px);
   }
 
+  /* Coordinates, scale and date don't always fit one line: wrap, the date
+     going to the right of the second line */
   .footer {
     font-size: 12px;
-    gap: 0.5rem;
+    gap: 2px 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .footer > :last-child {
+    margin-left: auto;
   }
 }
 
