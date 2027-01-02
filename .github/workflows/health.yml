@@ -9,7 +9,8 @@ name: Monthly Health Check
 #  - Each good backup is also copied to Google Drive (the ZendCraft Backups
 #    account), so the worlds survive even losing the AWS account. A world
 #    nobody played since last month is already there and isn't copied again;
-#    each server keeps its newest KEEP_ON_DRIVE copies.
+#    each server keeps its newest KEEP_ON_DRIVE copies, plus one from the start
+#    of each year in Yearly/ that's kept for good.
 # Problems go to the admin channel; a quiet month posts nothing. A run started
 # by hand posts a short all-clear too, to show the webhook and Drive work.
 on:
@@ -104,6 +105,20 @@ jobs:
                   while read -r old; do rclone deletefile "$folder/$old" && echo "$label: removed $old from Drive"; done
               else
                 problems+="- **$label**: couldn't copy its backup to Google Drive"$'\n'
+              fi
+              # The first run of each year also keeps a copy in Yearly/ that's
+              # never rotated out, in case a ruined world goes unnoticed for
+              # months. An unplayed world is already there and isn't copied again.
+              year=$(date -u +%Y)
+              yearly=$(rclone lsf "$folder/Yearly" --files-only 2>/dev/null | sort || true)
+              if ! grep -q "^$year-" <<< "$yearly"; then
+                if grep -q -- "-$name\$" <<< "$yearly"; then
+                  echo "$label: unchanged since its last yearly copy"
+                elif rclone copyto "$folder/$name" "$folder/Yearly/$year-$name"; then
+                  echo "$label: kept as the copy for the start of $year"
+                else
+                  problems+="- **$label**: couldn't keep its yearly copy on Google Drive"$'\n'
+                fi
               fi
             fi
             rm -f world.tar.gz
