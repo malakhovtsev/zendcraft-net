@@ -116,8 +116,12 @@ jobs:
               curl -fsS -H 'Content-Type: application/json' -d @- "$WEBHOOK" > /dev/null
           fi
           if [ -z "$problems" ] && [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            # The folder's link opens only for the ZendCraft Backups account.
+            folder=$(rclone lsjson zendcraft-drive: --dirs-only | jq -r '.[] | select(.Name == "ZendCraft") | .ID')
+            drive="Google Drive"
+            [ -n "$folder" ] && drive="[Google Drive](<https://drive.google.com/drive/folders/$folder>)"
             jq -n --arg c "✅ **Backups checked**
-          -# $checked worlds good, $copied newly copied to Google Drive" '{content: $c, allowed_mentions: {parse: []}}' |
+          -# $checked worlds good, $copied newly copied to $drive" '{content: $c, allowed_mentions: {parse: []}}' |
               curl -fsS -H 'Content-Type: application/json' -d @- "$WEBHOOK" > /dev/null
           fi
 
