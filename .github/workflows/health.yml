@@ -6,6 +6,10 @@ name: Monthly Health Check
 #  - Every server's latest world backup is downloaded and checked: its
 #    SHA-256 matches the one recorded at upload, and it holds a world. Only
 #    server names, sizes and dates reach the log (worlds hold player names).
+#  - Each good backup is also copied to Google Drive (the ZendCraft Backups
+#    account), so the worlds survive even losing the AWS account. A world
+#    nobody played since last month is already there and isn't copied again;
+#    each server keeps its newest KEEP_ON_DRIVE copies.
 # Problems go to the admin channel; a quiet month posts nothing.
 on:
   schedule:
@@ -21,6 +25,7 @@ env:
   AWS_REGION: us-east-2
   DEPLOY_ROLE_ARN: arn:aws:iam::476287788555:role/zendcraft-github-deploy
   BACKUP_BUCKET: zendcraft-world-backups-476287788555
+  KEEP_ON_DRIVE: 3
 
 jobs:
   keep-alive:
@@ -47,7 +52,19 @@ jobs:
           role-to-assume: ${{ env.DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Check each server's latest backup
+      # rclone's config holds the Drive token (scope drive.file: it only
+      # sees the files it made). It lives in a secret, never in the log.
+      - name: Set up rclone
+        env:
+          RCLONE_CONF: ${{ secrets.RCLONE_CONF }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq rclone > /dev/null
+          umask 077
+          printf '%s\n' "$RCLONE_CONF" > "$RUNNER_TEMP/rclone.conf"
+          echo "RCLONE_CONFIG=$RUNNER_TEMP/rclone.conf" >> "$GITHUB_ENV"
+          echo "RCLONE_LOG_LEVEL=ERROR" >> "$GITHUB_ENV"
+
+      - name: Check each server's latest backup, and copy it to Drive
         env:
           WEBHOOK: ${{ secrets.DISCORD_ADMIN_WEBHOOK_URL }}
         run: |
@@ -71,6 +88,18 @@ jobs:
               problems+="- **$label**: its backup is unreadable or has no world"$'\n'
             else
               echo "$label: ok ($size, backed up $when)"
+              # Named by the backup's date, so an unplayed world is skipped.
+              folder="zendcraft-drive:ZendCraft/$label"
+              name="world-$(date -u -d "$when" +%Y-%m-%d-%H%M).tar.gz"
+              if rclone lsf "$folder" --files-only 2>/dev/null | grep -qx "$name"; then
+                echo "$label: already on Drive"
+              elif rclone copyto world.tar.gz "$folder/$name"; then
+                echo "$label: copied to Drive as $name"
+                rclone lsf "$folder" --files-only | sort | head -n -"$KEEP_ON_DRIVE" |
+                  while read -r old; do rclone deletefile "$folder/$old" && echo "$label: removed $old from Drive"; done
+              else
+                problems+="- **$label**: couldn't copy its backup to Google Drive"$'\n'
+              fi
             fi
             rm -f world.tar.gz
           done
