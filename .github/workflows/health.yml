@@ -10,7 +10,8 @@ name: Monthly Health Check
 #    account), so the worlds survive even losing the AWS account. A world
 #    nobody played since last month is already there and isn't copied again;
 #    each server keeps its newest KEEP_ON_DRIVE copies.
-# Problems go to the admin channel; a quiet month posts nothing.
+# Problems go to the admin channel; a quiet month posts nothing. A run started
+# by hand posts a short all-clear too, to show the webhook and Drive work.
 on:
   schedule:
     - cron: '0 6 1 * *' # the 1st, 06:00 UTC
@@ -69,6 +70,8 @@ jobs:
           WEBHOOK: ${{ secrets.DISCORD_ADMIN_WEBHOOK_URL }}
         run: |
           problems=""
+          checked=0
+          copied=0
           for slug in $(jq -r 'keys[]' game-server/servers.json); do
             id=$(jq -r --arg s "$slug" '.[$s].id' game-server/servers.json)
             label=$(jq -r --arg s "$slug" '.[$s].label' game-server/servers.json)
@@ -88,6 +91,7 @@ jobs:
               problems+="- **$label**: its backup is unreadable or has no world"$'\n'
             else
               echo "$label: ok ($size, backed up $when)"
+              checked=$((checked + 1))
               # Named by the backup's date, so an unplayed world is skipped.
               folder="zendcraft-drive:ZendCraft/$label"
               name="world-$(date -u -d "$when" +%Y-%m-%d-%H%M).tar.gz"
@@ -95,6 +99,7 @@ jobs:
                 echo "$label: already on Drive"
               elif rclone copyto world.tar.gz "$folder/$name"; then
                 echo "$label: copied to Drive as $name"
+                copied=$((copied + 1))
                 rclone lsf "$folder" --files-only | sort | head -n -"$KEEP_ON_DRIVE" |
                   while read -r old; do rclone deletefile "$folder/$old" && echo "$label: removed $old from Drive"; done
               else
@@ -108,6 +113,11 @@ jobs:
             msg="⚠️ **Monthly backup check found problems**
           ${problems}-# The newest good backup is still among the bucket's earlier versions."
             jq -n --arg c "$msg" '{content: $c, allowed_mentions: {parse: []}}' |
+              curl -fsS -H 'Content-Type: application/json' -d @- "$WEBHOOK" > /dev/null
+          fi
+          if [ -z "$problems" ] && [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            jq -n --arg c "✅ **Backups checked**
+          -# $checked worlds good, $copied newly copied to Google Drive" '{content: $c, allowed_mentions: {parse: []}}' |
               curl -fsS -H 'Content-Type: application/json' -d @- "$WEBHOOK" > /dev/null
           fi
 
