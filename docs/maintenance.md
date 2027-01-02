@@ -9,7 +9,7 @@ things a person still has to do.
 |---|---|---|
 | GitHub token for wakes, domain, HTTPS certificate | the bot's daily expiry check: 30, 7, 1 days ahead ([discord-bot.md](discord-bot.md#expiry-checks)) | admin channel |
 | A machine that never went to sleep | `game-server-watch.yml`, every 6 hours | admin channel |
-| Backups: latest one per server downloads, matches its checksum, holds a world | `health.yml`, monthly | admin channel |
+| Backups: latest one per server downloads, matches its checksum, holds a world; each good one is copied to Google Drive (newest 3 per server) | `health.yml`, monthly (run it by hand for an all-clear) | admin channel |
 | Scheduled workflows switched off after 60 days without commits | `health.yml` re-enables them monthly | (silent) |
 | A scheduled workflow failing (map render, watch, health) | a last job in each | admin channel |
 | The Bedrock Realm running out | the bot's daily Realm reminder | admin channel |
@@ -20,6 +20,11 @@ things a person still has to do.
   DDNS password: no expiry. They live in GitHub secrets, SSM and
   `infra/terraform.tfvars`; rotate them there if one leaks.
 * AWS SSO login: only needed to change infrastructure, never to run it.
+* Google Drive token (`RCLONE_CONF`, the ZendCraft Backups account,
+  `backups@zendcraft.net`): no expiry while the OAuth app is in production,
+  but it uses rclone's shared client ID, rate-limited from 1 April 2027.
+  Before then, make our own client ID in that account's Google Cloud project
+  and set the secret again from the new `rclone config`.
 
 ## Once a year
 
