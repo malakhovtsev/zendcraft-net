@@ -69,7 +69,7 @@ flowchart LR
 
 **Machines are disposable.** Pressing **Wake up** in Discord starts a GitHub Actions workflow that creates a fresh Hetzner machine. The machine downloads its agent from GitHub at that exact commit, checks it against a SHA-256 it was given, restores the world from S3 and points the server's address at itself. About a minute later it's joinable.
 
-**The world lives in S3, not on a machine.** After 30 minutes without players, the agent stops Minecraft, uploads the world, reads the upload back to check it, and only then deletes its own machine. If the backup fails, the machine stays up and the admin channel hears about it.
+**The world lives in S3, not on a machine.** After 30 minutes without players, the agent stops Minecraft, uploads the world, reads the upload back to check it, and only then deletes its own machine. If the backup fails, the machine stays up and the admin channel hears about it. Once a month each world is checked and copied to Google Drive as well, so it survives even losing the AWS account.
 
 **Nothing runs while nobody plays.** Between sessions there is no game machine at all. The site is static files, and the API and bot are Lambda functions that cost nothing while idle.
 
